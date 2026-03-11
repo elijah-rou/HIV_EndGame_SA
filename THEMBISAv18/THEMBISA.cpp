@@ -13,6 +13,20 @@
 #include <cstdlib>
 
 int use_simd = 0;
+int use_fast_exp = 0; // 0=std, 1=hermite, 2=linear
+
+#include "ExpTable.h"
+HermiteExpTable g_hermite_table;
+LinearExpTable g_linear_table;
+
+// Drop-in exp() replacement. Identical signature to std::exp.
+// When use_fast_exp is set, uses LUT for negative arguments.
+inline double fast_exp(double x) {
+	if (use_fast_exp == 2) return g_linear_table.fast_exp(x);
+	if (use_fast_exp == 1) return g_hermite_table.fast_exp(x);
+	return std::exp(x);
+}
+
 //#include <omp.h>
 
 // Parallel execution support
@@ -46,7 +60,19 @@ int main(int argc, char* argv[])
 			parallel_workers = (ncpu > 1) ? (int)ncpu : 4;
 		} else if (std::strcmp(argv[a], "--simd") == 0) {
 			use_simd = 1;
+		} else if (std::strcmp(argv[a], "--fast-exp=hermite") == 0) {
+			use_fast_exp = 1;
+		} else if (std::strcmp(argv[a], "--fast-exp=linear") == 0) {
+			use_fast_exp = 2;
+		} else if (std::strcmp(argv[a], "--fast-exp") == 0) {
+			use_fast_exp = 2; // default to linear (fastest)
 		}
+	}
+
+	if (use_fast_exp == 1) {
+		g_hermite_table.init();
+	} else if (use_fast_exp == 2) {
+		g_linear_table.init();
 	}
 
 	start = clock();
@@ -430,17 +456,17 @@ void Child::GetEndProfile()
 		else{
 			if (im < 13){
 				DiagChildAtBirthNoPMTCT_E[im] = DiagChildAtBirthNoPMTCT[im - 1] * (1.0 -
-					ProgToNeedNoPMTCT[im - 1]) * exp(-ARTinitiation[im - 1] * RRearlyPaedART *
+					ProgToNeedNoPMTCT[im - 1]) * fast_exp(-ARTinitiation[im - 1] * RRearlyPaedART *
 					EligInfants) * (1.0 - NonAIDSmort[im - 1]);
 			}
 			else if (im < 61){
 				DiagChildAtBirthNoPMTCT_E[im] = DiagChildAtBirthNoPMTCT[im - 1] * (1.0 -
-					ProgToNeedNoPMTCT[im - 1]) * exp(-ARTinitiation[im - 1] * RRearlyPaedART *
+					ProgToNeedNoPMTCT[im - 1]) * fast_exp(-ARTinitiation[im - 1] * RRearlyPaedART *
 					EarlyART1to4[iy]) * (1.0 - NonAIDSmort[im - 1]);
 			}
 			else{
 				DiagChildAtBirthNoPMTCT_E[im] = DiagChildAtBirthNoPMTCT[im - 1] * (1.0 -
-					ProgToNeedNoPMTCT[im - 1]) * exp(-ARTinitiation[im - 1] * RRearlyPaedART *
+					ProgToNeedNoPMTCT[im - 1]) * fast_exp(-ARTinitiation[im - 1] * RRearlyPaedART *
 					EarlyART5to14[iy]) * (1.0 - NonAIDSmort[im - 1]);
 			}
 			DiagChildAtBirthNoPMTCT_E[im] += PosChildAtBirthNoPMTCT[im - 1] * (1.0 - ProgToNeedNoPMTCT[im - 1]) *
@@ -455,17 +481,17 @@ void Child::GetEndProfile()
 		else{
 			if (im < 13){
 				DiagChildAtBirthPMTCT_E[im] = DiagChildAtBirthPMTCT[im - 1] * (1.0 -
-					ProgToNeedPMTCT[im - 1]) * exp(-ARTinitiation[im - 1] * RRearlyPaedART *
+					ProgToNeedPMTCT[im - 1]) * fast_exp(-ARTinitiation[im - 1] * RRearlyPaedART *
 					EligInfants) * (1.0 - NonAIDSmort[im - 1]);
 			}
 			else if (im < 61){
 				DiagChildAtBirthPMTCT_E[im] = DiagChildAtBirthPMTCT[im - 1] * (1.0 -
-					ProgToNeedPMTCT[im - 1]) * exp(-ARTinitiation[im - 1] * RRearlyPaedART *
+					ProgToNeedPMTCT[im - 1]) * fast_exp(-ARTinitiation[im - 1] * RRearlyPaedART *
 					EarlyART1to4[iy]) * (1.0 - NonAIDSmort[im - 1]);
 			}
 			else{
 				DiagChildAtBirthPMTCT_E[im] = DiagChildAtBirthPMTCT[im - 1] * (1.0 -
-					ProgToNeedPMTCT[im - 1]) * exp(-ARTinitiation[im - 1] * RRearlyPaedART *
+					ProgToNeedPMTCT[im - 1]) * fast_exp(-ARTinitiation[im - 1] * RRearlyPaedART *
 					EarlyART5to14[iy]) * (1.0 - NonAIDSmort[im - 1]);
 			}
 			DiagChildAtBirthPMTCT_E[im] += PosChildAtBirthPMTCT[im - 1] * (1.0 - ProgToNeedPMTCT[im - 1]) *
@@ -476,17 +502,17 @@ void Child::GetEndProfile()
 		if (im == 0){ DiagChildAfterBirth_E[0] = 0.0;}
 		else{
 			if (im < 13){
-				DiagChildAfterBirth_E[im] = DiagChildAfterBirth[im - 1] * exp(-ARTinitiation[im - 1] *
+				DiagChildAfterBirth_E[im] = DiagChildAfterBirth[im - 1] * fast_exp(-ARTinitiation[im - 1] *
 					RRearlyPaedART * EligInfants) * (1.0 - ProgToNeedPostnatal[im - 1]) *
 					(1.0 - NonAIDSmort[im - 1]);
 			}
 			else if (im < 61){
-				DiagChildAfterBirth_E[im] = DiagChildAfterBirth[im - 1] * exp(-ARTinitiation[im - 1] *
+				DiagChildAfterBirth_E[im] = DiagChildAfterBirth[im - 1] * fast_exp(-ARTinitiation[im - 1] *
 					RRearlyPaedART * EarlyART1to4[iy]) * (1.0 - ProgToNeedPostnatal[im - 1]) *
 					(1.0 - NonAIDSmort[im - 1]);
 			}
 			else{
-				DiagChildAfterBirth_E[im] = DiagChildAfterBirth[im - 1] * exp(-ARTinitiation[im - 1] *
+				DiagChildAfterBirth_E[im] = DiagChildAfterBirth[im - 1] * fast_exp(-ARTinitiation[im - 1] *
 					RRearlyPaedART * EarlyART5to14[iy]) * (1.0 - ProgToNeedPostnatal[im - 1]) *
 					(1.0 - NonAIDSmort[im - 1]);
 			}
@@ -497,7 +523,7 @@ void Child::GetEndProfile()
 		// Calculate DiagARTeligible_E
 		if (im == 0){ DiagARTeligible_E[0] = 0.0; }
 		else{
-			DiagARTeligible_E[im] = (DiagARTeligible[im - 1] * pow(1.0 - AIDSmortNoART[im - 1], MortAdjLate[0]) * exp(-ARTinitiation[im - 1]) +
+			DiagARTeligible_E[im] = (DiagARTeligible[im - 1] * pow(1.0 - AIDSmortNoART[im - 1], MortAdjLate[0]) * fast_exp(-ARTinitiation[im - 1]) +
 				PosChildAtBirthNoPMTCT[im - 1] * ProgToNeedNoPMTCT[im - 1] * MnthlyPaedDiagNoART[im - 1][0] +
 				PosChildAtBirthPMTCT[im - 1] * ProgToNeedPMTCT[im - 1] * MnthlyPaedDiagNoART[im - 1][1] +
 				PosChildAfterBirth[im - 1] * MnthlyPaedDiagNoART[im - 1][2] * ProgToNeedPostnatal[im - 1] +
@@ -507,21 +533,21 @@ void Child::GetEndProfile()
 				DiagARTeligible_E[im] += (DiagChildAtBirthNoPMTCT[im - 1] * ProgToNeedNoPMTCT[im - 1] +
 					DiagChildAtBirthPMTCT[im - 1] * ProgToNeedPMTCT[im - 1] +
 					DiagChildAfterBirth[im - 1] * ProgToNeedPostnatal[im - 1]) *
-					exp(-ARTinitiation[im - 1] * RRearlyPaedART *
+					fast_exp(-ARTinitiation[im - 1] * RRearlyPaedART *
 					EligInfants) * (1.0 - NonAIDSmort[im - 1]);
 			}
 			else if (im < 61){
 				DiagARTeligible_E[im] += (DiagChildAtBirthNoPMTCT[im - 1] * ProgToNeedNoPMTCT[im - 1] +
 					DiagChildAtBirthPMTCT[im - 1] * ProgToNeedPMTCT[im - 1] +
 					DiagChildAfterBirth[im - 1] * ProgToNeedPostnatal[im - 1]) *
-					exp(-ARTinitiation[im - 1] * RRearlyPaedART *
+					fast_exp(-ARTinitiation[im - 1] * RRearlyPaedART *
 					EarlyART1to4[iy]) * (1.0 - NonAIDSmort[im - 1]);
 			}
 			else{
 				DiagARTeligible_E[im] += (DiagChildAtBirthNoPMTCT[im - 1] * ProgToNeedNoPMTCT[im - 1] +
 					DiagChildAtBirthPMTCT[im - 1] * ProgToNeedPMTCT[im - 1] +
 					DiagChildAfterBirth[im - 1] * ProgToNeedPostnatal[im - 1]) *
-					exp(-ARTinitiation[im - 1] * RRearlyPaedART *
+					fast_exp(-ARTinitiation[im - 1] * RRearlyPaedART *
 					EarlyART5to14[iy]) * (1.0 - NonAIDSmort[im - 1]);
 			}
 		}
@@ -532,23 +558,23 @@ void Child::GetEndProfile()
 				(PropnBirths / 12.0) * EligInfants * PCRuptakeB * PaedARTuptakeEID;
 		}
 		else{
-			OnARTearly_E[im] = (OnARTearly[im - 1] * (1.0 - AIDSmortEarlyART[im-1]) * exp(-Discontinuation1 / 12.0) +
+			OnARTearly_E[im] = (OnARTearly[im - 1] * (1.0 - AIDSmortEarlyART[im-1]) * fast_exp(-Discontinuation1 / 12.0) +
 				PosChildAtBirthNoPMTCT[im - 1] * MnthlyPaedTestToART[im - 1][0] +
 				PosChildAtBirthPMTCT[im - 1] * MnthlyPaedTestToART[im - 1][1] +
 				PosChildAfterBirth[im - 1] * MnthlyPaedTestToART[im - 1][2]) * (1.0 - NonAIDSmort[im - 1]);
 			if (im < 13){
 				OnARTearly_E[im] += (DiagChildAtBirthNoPMTCT[im - 1] + DiagChildAtBirthPMTCT[im - 1] +
-					DiagChildAfterBirth[im - 1]) * (1.0 - exp(-ARTinitiation[im - 1] * RRearlyPaedART *
+					DiagChildAfterBirth[im - 1]) * (1.0 - fast_exp(-ARTinitiation[im - 1] * RRearlyPaedART *
 					EligInfants)) * (1.0 - NonAIDSmort[im - 1]);
 			}
 			else if (im < 61){
 				OnARTearly_E[im] += (DiagChildAtBirthNoPMTCT[im - 1] + DiagChildAtBirthPMTCT[im - 1] +
-					DiagChildAfterBirth[im - 1]) * (1.0 - exp(-ARTinitiation[im - 1] * RRearlyPaedART *
+					DiagChildAfterBirth[im - 1]) * (1.0 - fast_exp(-ARTinitiation[im - 1] * RRearlyPaedART *
 					EarlyART1to4[iy])) * (1.0 - NonAIDSmort[im - 1]);
 			}
 			else{
 				OnARTearly_E[im] += (DiagChildAtBirthNoPMTCT[im - 1] + DiagChildAtBirthPMTCT[im - 1] +
-					DiagChildAfterBirth[im - 1]) * (1.0 - exp(-ARTinitiation[im - 1] * RRearlyPaedART *
+					DiagChildAfterBirth[im - 1]) * (1.0 - fast_exp(-ARTinitiation[im - 1] * RRearlyPaedART *
 					EarlyART5to14[iy])) * (1.0 - NonAIDSmort[im - 1]);
 			}
 		}
@@ -558,7 +584,7 @@ void Child::GetEndProfile()
 		else{
 			OnARTlate1st3m_E[im] = (OnARTlate1st3m[im-1] * (1.0 - ARTexitHR[im-1][0]) +
 				ARTeligible[im - 1] * MnthlyPaedTestToART[im - 1][3] * pow(1.0 - AIDSmortNoART[im - 1], MortAdjLate[0]) +
-				DiagARTeligible[im - 1] * (1.0 - exp(-ARTinitiation[im - 1])) * pow(1.0 - AIDSmortNoART[im - 1], MortAdjLate[0])) *
+				DiagARTeligible[im - 1] * (1.0 - fast_exp(-ARTinitiation[im - 1])) * pow(1.0 - AIDSmortNoART[im - 1], MortAdjLate[0])) *
 				(1.0 - NonAIDSmort[im-1]);
 		}
 
@@ -566,7 +592,7 @@ void Child::GetEndProfile()
 		if (im == 0){ OnARTlateAfter3m_E[im] = 0.0; }
 		else{
 			OnARTlateAfter3m_E[im] = (OnARTlateAfter3m[im - 1] * pow(1.0 - AIDSmortNoART[im - 1], RRmortART2 * MortAdjLate[2]) *
-				exp(-Discontinuation2 / 12.0) + OnARTlate1st3m[im - 1] * ARTexitHR[im - 1][0] * ARTexitHR[im - 1][3]) *
+				fast_exp(-Discontinuation2 / 12.0) + OnARTlate1st3m[im - 1] * ARTexitHR[im - 1][0] * ARTexitHR[im - 1][3]) *
 				(1.0 - NonAIDSmort[im-1]);
 		}
 
@@ -574,10 +600,10 @@ void Child::GetEndProfile()
 		if (im == 0){ StoppedART_E[im] = 0.0; }
 		else{
 			StoppedART_E[im] = (StoppedART[im - 1] * pow(1.0 - AIDSmortNoART[im - 1], MortAdjLate[0]) +
-				OnARTearly[im - 1] * (1.0 - AIDSmortEarlyART[im - 1]) * (1.0 - exp(-Discontinuation1/12.0)) +
+				OnARTearly[im - 1] * (1.0 - AIDSmortEarlyART[im - 1]) * (1.0 - fast_exp(-Discontinuation1/12.0)) +
 				OnARTlate1st3m[im - 1] * ARTexitHR[im - 1][0] * ARTexitHR[im - 1][2] +
 				OnARTlateAfter3m[im - 1] * pow(1.0 - AIDSmortNoART[im - 1], RRmortART2 * MortAdjLate[2]) *
-				(1.0 - exp(-Discontinuation2 / 12.0))) * (1.0 - NonAIDSmort[im-1]);
+				(1.0 - fast_exp(-Discontinuation2 / 12.0))) * (1.0 - NonAIDSmort[im-1]);
 		}
 
 		// Calculate Total (at the START of the month)
@@ -639,22 +665,22 @@ void Child::GetEndProfile()
 
 			// Calculating StartingART
 			StartingARTlate[im] = (ARTeligible[im] * MnthlyPaedTestToART[im][3] + DiagARTeligible[im] *
-				(1.0 - exp(-ARTinitiation[im]))) * pow(1.0 - AIDSmortNoART[im], MortAdjLate[0]) * (1.0 - NonAIDSmort[im]);
+				(1.0 - fast_exp(-ARTinitiation[im]))) * pow(1.0 - AIDSmortNoART[im], MortAdjLate[0]) * (1.0 - NonAIDSmort[im]);
 			StartingART[im] = ((ARTeligible[im] * MnthlyPaedTestToART[im][3] + DiagARTeligible[im] *
-				(1.0 - exp(-ARTinitiation[im]))) * pow(1.0 - AIDSmortNoART[im], MortAdjLate[0]) +
+				(1.0 - fast_exp(-ARTinitiation[im]))) * pow(1.0 - AIDSmortNoART[im], MortAdjLate[0]) +
 				PosChildAtBirthNoPMTCT[im] * MnthlyPaedTestToART[im][0] + PosChildAtBirthPMTCT[im] *
 				MnthlyPaedTestToART[im][1] + PosChildAfterBirth[im] * MnthlyPaedTestToART[im][2]) * (1.0 - NonAIDSmort[im]);
 			if (im < 12){
 				StartingART[im] += (DiagChildAtBirthNoPMTCT[im] + DiagChildAtBirthPMTCT[im] + DiagChildAfterBirth[im]) *
-					(1.0 - exp(-ARTinitiation[im] * RRearlyPaedART * EligInfants)) * (1.0 - NonAIDSmort[im]);
+					(1.0 - fast_exp(-ARTinitiation[im] * RRearlyPaedART * EligInfants)) * (1.0 - NonAIDSmort[im]);
 			}
 			else if (im < 60){
 				StartingART[im] += (DiagChildAtBirthNoPMTCT[im] + DiagChildAtBirthPMTCT[im] + DiagChildAfterBirth[im]) *
-					(1.0 - exp(-ARTinitiation[im] * RRearlyPaedART * EarlyART1to4[iy])) * (1.0 - NonAIDSmort[im]);
+					(1.0 - fast_exp(-ARTinitiation[im] * RRearlyPaedART * EarlyART1to4[iy])) * (1.0 - NonAIDSmort[im]);
 			}
 			else{
 				StartingART[im] += (DiagChildAtBirthNoPMTCT[im] + DiagChildAtBirthPMTCT[im] + DiagChildAfterBirth[im]) *
-					(1.0 - exp(-ARTinitiation[im] * RRearlyPaedART * EarlyART5to14[iy])) * (1.0 - NonAIDSmort[im]);
+					(1.0 - fast_exp(-ARTinitiation[im] * RRearlyPaedART * EarlyART5to14[iy])) * (1.0 - NonAIDSmort[im]);
 			}
 			if (im == 0){
 				StartingART[im] += (ChildPosNoPMTCT * BirthSe[0] + ChildPosPMTCT * BirthSe[1]) *
@@ -950,26 +976,26 @@ void Adult::UpdateProbTransmM()
 			}
 			if(MarriedInd==0 || Risk==1){
 				// Transm to ST partner in high risk group
-				ProbTransm[ia][0] = 1.0 - exp(-BaseProb[0] * SexActsST * ((1.0 -
+				ProbTransm[ia][0] = 1.0 - fast_exp(-BaseProb[0] * SexActsST * ((1.0 -
 					ProbCondomST[ia][0]) * CondomEfficacy * Temp2 + (1.0 - CondomEfficacy) *
 					Temp1)/Total[ia]);
 				if(PrEPorVM==1){
-					ProbTransm[ia][1] = 1.0 - exp(-BaseProb[1] * SexActsST * ((1.0 -
+					ProbTransm[ia][1] = 1.0 - fast_exp(-BaseProb[1] * SexActsST * ((1.0 -
 						ProbCondomST[ia][0] * (1.0 - CondomRednPrEP[1])) * CondomEfficacy *
 						Temp2 + (1.0 - CondomEfficacy) * Temp1)/Total[ia]);
-					ProbTransm[ia][2] = 1.0 - exp(-BaseProb[2] * SexActsST * ((1.0 -
+					ProbTransm[ia][2] = 1.0 - fast_exp(-BaseProb[2] * SexActsST * ((1.0 -
 						ProbCondomST[ia][0] * (1.0 - CondomRednVM)) * CondomEfficacy *
 						Temp2 + (1.0 - CondomEfficacy) * Temp1)/Total[ia]);
 				}
 				// Transm to ST partner in low risk group
-				ProbTransm[ia][3] = 1.0 - exp(-BaseProb[3] * SexActsST * ((1.0 -
+				ProbTransm[ia][3] = 1.0 - fast_exp(-BaseProb[3] * SexActsST * ((1.0 -
 					ProbCondomST[ia][0]) * CondomEfficacy * Temp2 + (1.0 - CondomEfficacy) *
 					Temp1)/Total[ia]);
 				if(PrEPorVM==1){
-					ProbTransm[ia][4] = 1.0 - exp(-BaseProb[4] * SexActsST * ((1.0 -
+					ProbTransm[ia][4] = 1.0 - fast_exp(-BaseProb[4] * SexActsST * ((1.0 -
 						ProbCondomST[ia][0] * (1.0 - CondomRednPrEP[1])) * CondomEfficacy *
 						Temp2 + (1.0 - CondomEfficacy) * Temp1)/Total[ia]);
-					ProbTransm[ia][5] = 1.0 - exp(-BaseProb[5] * SexActsST * ((1.0 -
+					ProbTransm[ia][5] = 1.0 - fast_exp(-BaseProb[5] * SexActsST * ((1.0 -
 						ProbCondomST[ia][0] * (1.0 - CondomRednVM)) * CondomEfficacy *
 						Temp2 + (1.0 - CondomEfficacy) * Temp1)/Total[ia]);
 				}
@@ -1002,17 +1028,17 @@ void Adult::UpdateProbTransmM()
 			}
 			// Transm to male ST partner (MSM)
 			if (MSMind == 1){
-				ProbTransm[ia][6] = 1.0 - exp(-BaseProbMSM[0] * SexActsST * ((1.0 -
+				ProbTransm[ia][6] = 1.0 - fast_exp(-BaseProbMSM[0] * SexActsST * ((1.0 -
 					ProbCondomST[ia][0]) * CondomEfficacy * Temp2 + (1.0 - CondomEfficacy) *
 					Temp1) / Total[ia]);
-				ProbTransm[ia][8] = 1.0 - exp(-BaseProbMSM[2] * SexActsST * ((1.0 -
+				ProbTransm[ia][8] = 1.0 - fast_exp(-BaseProbMSM[2] * SexActsST * ((1.0 -
 					ProbCondomST[ia][0]) * CondomEfficacy * Temp2 + (1.0 - CondomEfficacy) *
 					Temp1) / Total[ia]);
 				if (PrEPorVM == 1){
-					ProbTransm[ia][7] = 1.0 - exp(-BaseProbMSM[1] * SexActsST * ((1.0 -
+					ProbTransm[ia][7] = 1.0 - fast_exp(-BaseProbMSM[1] * SexActsST * ((1.0 -
 						ProbCondomST[ia][0] * (1.0 - CondomRednPrEP[0])) * CondomEfficacy *
 						Temp2 + (1.0 - CondomEfficacy) * Temp1) / Total[ia]);
-					ProbTransm[ia][9] = 1.0 - exp(-BaseProbMSM[3] * SexActsST * ((1.0 -
+					ProbTransm[ia][9] = 1.0 - fast_exp(-BaseProbMSM[3] * SexActsST * ((1.0 -
 						ProbCondomST[ia][0] * (1.0 - CondomRednPrEP[0])) * CondomEfficacy *
 						Temp2 + (1.0 - CondomEfficacy) * Temp1) / Total[ia]);
 				}
@@ -1139,32 +1165,32 @@ void Adult::UpdateProbTransmF()
 			}
 			if(MarriedInd==0 || Risk==1){
 				// Transm to ST partner in high risk group
-				ProbTransm[ia][0] = 1.0 - exp(-BaseProb[0] * SexActsST * ((1.0 -
+				ProbTransm[ia][0] = 1.0 - fast_exp(-BaseProb[0] * SexActsST * ((1.0 -
 					ProbCondomST[ia][1]) * CondomEfficacy * Temp2 + (1.0 - CondomEfficacy) *
 					Temp1)/Total[ia]);
-				ProbTransm[ia][2] = 1.0 - exp(-BaseProb[2] * SexActsST * ((1.0 -
+				ProbTransm[ia][2] = 1.0 - fast_exp(-BaseProb[2] * SexActsST * ((1.0 -
 					ProbCondomST[ia][1]) * CondomEfficacy * Temp2 + (1.0 - CondomEfficacy) *
 					Temp1)/Total[ia]);
 				if(PrEPorVM==1){
-					ProbTransm[ia][1] = 1.0 - exp(-BaseProb[1] * SexActsST * ((1.0 -
+					ProbTransm[ia][1] = 1.0 - fast_exp(-BaseProb[1] * SexActsST * ((1.0 -
 						ProbCondomST[ia][1] * (1.0 - CondomRednPrEP[0])) * CondomEfficacy *
 						Temp2 + (1.0 - CondomEfficacy) * Temp1)/Total[ia]);
-					ProbTransm[ia][3] = 1.0 - exp(-BaseProb[3] * SexActsST * ((1.0 -
+					ProbTransm[ia][3] = 1.0 - fast_exp(-BaseProb[3] * SexActsST * ((1.0 -
 						ProbCondomST[ia][1] * (1.0 - CondomRednPrEP[0])) * CondomEfficacy *
 						Temp2 + (1.0 - CondomEfficacy) * Temp1)/Total[ia]);
 				}
 				// Transm to ST partner in low risk group
-				ProbTransm[ia][4] = 1.0 - exp(-BaseProb[4] * SexActsST * ((1.0 -
+				ProbTransm[ia][4] = 1.0 - fast_exp(-BaseProb[4] * SexActsST * ((1.0 -
 					ProbCondomST[ia][1]) * CondomEfficacy * Temp2 + (1.0 - CondomEfficacy) *
 					Temp1)/Total[ia]);
-				ProbTransm[ia][6] = 1.0 - exp(-BaseProb[6] * SexActsST * ((1.0 -
+				ProbTransm[ia][6] = 1.0 - fast_exp(-BaseProb[6] * SexActsST * ((1.0 -
 					ProbCondomST[ia][1]) * CondomEfficacy * Temp2 + (1.0 - CondomEfficacy) *
 					Temp1)/Total[ia]);
 				if(PrEPorVM==1){
-					ProbTransm[ia][5] = 1.0 - exp(-BaseProb[5] * SexActsST * ((1.0 -
+					ProbTransm[ia][5] = 1.0 - fast_exp(-BaseProb[5] * SexActsST * ((1.0 -
 						ProbCondomST[ia][1] * (1.0 - CondomRednPrEP[0])) * CondomEfficacy *
 						Temp2 + (1.0 - CondomEfficacy) * Temp1)/Total[ia]);
-					ProbTransm[ia][7] = 1.0 - exp(-BaseProb[7] * SexActsST * ((1.0 -
+					ProbTransm[ia][7] = 1.0 - fast_exp(-BaseProb[7] * SexActsST * ((1.0 -
 						ProbCondomST[ia][1] * (1.0 - CondomRednPrEP[0])) * CondomEfficacy *
 						Temp2 + (1.0 - CondomEfficacy) * Temp1)/Total[ia]);
 				}
@@ -1369,7 +1395,7 @@ void Adult::UpdateProbAcqM(int group)
 					FromMSM *= RRpartnerLow[0];
 				}
 			}
-			ProbHIVacq[ia][group] = 1.0 - exp(-(FromST + FromLT + FromFSW + FromMSM) * EctopyFactor[ia][0]);
+			ProbHIVacq[ia][group] = 1.0 - fast_exp(-(FromST + FromLT + FromFSW + FromMSM) * EctopyFactor[ia][0]);
 		}
 		return;
 	}
@@ -1438,7 +1464,7 @@ void Adult::UpdateProbAcqM(int group)
 			}
 		}
 		// Combining transmission from all sources
-		ProbHIVacq[ia][group] = 1.0 - exp(-(FromST + FromLT + FromFSW + FromMSM) * EctopyFactor[ia][0]);
+		ProbHIVacq[ia][group] = 1.0 - fast_exp(-(FromST + FromLT + FromFSW + FromMSM) * EctopyFactor[ia][0]);
 	}
 }
 
@@ -1482,7 +1508,7 @@ void Adult::UpdateProbAcqF(int group)
 			if(MarriedInd==1){
 				FromLT = dot81_simd(AgePrefLT_F[ia], col_MtoF_LT);
 			}
-			ProbHIVacq[ia][group] = 1.0 - exp(-(FromST + FromLT) * EctopyFactor[ia][1]);
+			ProbHIVacq[ia][group] = 1.0 - fast_exp(-(FromST + FromLT) * EctopyFactor[ia][1]);
 		}
 	} else {
 		// Scalar path (default)
@@ -1509,13 +1535,13 @@ void Adult::UpdateProbAcqF(int group)
 					FromLT += AgePrefLT[ia][ib][1] * TransmMtoF_LT[ib][offsetLT];}
 			}
 			// Combining transmission from ST and LT sources
-			ProbHIVacq[ia][group] = 1.0 - exp(-(FromST + FromLT) * EctopyFactor[ia][1]);
+			ProbHIVacq[ia][group] = 1.0 - fast_exp(-(FromST + FromLT) * EctopyFactor[ia][1]);
 		}
 	}
 
 	if(FSWind==1){
 		for(ia=0; ia<81; ia++){
-			ProbHIVacq[ia][group] = 1.0 - exp(-(ClientsPA/12.0) * TransmMtoFSW[group] *
+			ProbHIVacq[ia][group] = 1.0 - fast_exp(-(ClientsPA/12.0) * TransmMtoFSW[group] *
 				EctopyFactor[ia][1]);
 		}
 	}
@@ -1534,9 +1560,9 @@ void Adult::GetEndProfile()
 	else{
 		UpperAge = 20;}
 	if(PrEPorVM==1){
-		StopRegHCT = 1.0 - exp(-1.0/(12.0 * RegHCTdur[Sex]));
-		StopPrEP = 1.0 - exp(-1.0/(12.0 * PrEPdur[Sex]));
-		StopVM = 1.0 - exp(-1.0/(12.0 * VMdur));
+		StopRegHCT = 1.0 - fast_exp(-1.0/(12.0 * RegHCTdur[Sex]));
+		StopPrEP = 1.0 - fast_exp(-1.0/(12.0 * PrEPdur[Sex]));
+		StopVM = 1.0 - fast_exp(-1.0/(12.0 * VMdur));
 	}
 	else{
 		StopRegHCT = 0.0;
@@ -1546,10 +1572,10 @@ void Adult::GetEndProfile()
 	if (PropnalImmART == 0){ AcuteLink = AsymStart[Sex] * EligibleAsym500[CurrYear - StartYear]; }
 	else{
 		if (Sex == 1){
-			AcuteLink = (1.0 - exp(AsymStart[Sex] * RR_ARTinitiation[1])) *
+			AcuteLink = (1.0 - fast_exp(AsymStart[Sex] * RR_ARTinitiation[1])) *
 			EligibleAsym500[CurrYear - StartYear]; }
 		else{
-			AcuteLink = (1.0 - exp(AsymStart[Sex] * RR_ARTinitiation[1] * RR_ARTstartM)) *
+			AcuteLink = (1.0 - fast_exp(AsymStart[Sex] * RR_ARTinitiation[1] * RR_ARTstartM)) *
 			EligibleAsym500[CurrYear - StartYear]; }
 	}
 	NewHIVgroup[0] = 0.0;
@@ -1581,8 +1607,8 @@ void Adult::GetEndProfile()
 			ProbAcqT = RateAcq * (1.0 - pow(UntestedPropn, HIVeffectVCT))/
 				(1.0 - UntestedPropn);
 			ProbAcqU = RateAcq + (RateAcq - ProbAcqT) * NegPastHCT[ia]/NegNoHCT[ia];
-			ProbAcqT = 1.0 - exp(-ProbAcqT);
-			ProbAcqU = 1.0 - exp(-ProbAcqU);*/
+			ProbAcqT = 1.0 - fast_exp(-ProbAcqT);
+			ProbAcqU = 1.0 - fast_exp(-ProbAcqU);*/
 			ProbAcqT = ProbHIVacq[ia][0];
 			ProbAcqU = ProbHIVacq[ia][0];
 		}
@@ -1592,15 +1618,15 @@ void Adult::GetEndProfile()
 		}
 		NegNoHCT_E[ia] = NegNoHCT[ia];
 		if (VirginInd == 1){
-			NegNoHCT_E[ia] *= exp(-TestingRateNegV[ia][Sex]);
-			NegPastHCT_E[ia] = NegPastHCT[ia] + NegNoHCT[ia] * (1.0 - exp(-TestingRateNegV[ia][Sex]));
+			NegNoHCT_E[ia] *= fast_exp(-TestingRateNegV[ia][Sex]);
+			NegPastHCT_E[ia] = NegPastHCT[ia] + NegNoHCT[ia] * (1.0 - fast_exp(-TestingRateNegV[ia][Sex]));
 		}
 		if(VirginInd==0){
-			NegNoHCT_E[ia] *= (1.0 - ProbAcqU) * exp(-TotTestingRateSE[ia][0][Sex]);
-			NewHIVgroup[0] = NegNoHCT[ia] * ProbAcqU * exp(-TotTestingRateSE[ia][0][Sex]);
-			NegPastHCT_E[ia] = (NegPastHCT[ia] + NegNoHCT[ia] * (1.0 - exp(-
+			NegNoHCT_E[ia] *= (1.0 - ProbAcqU) * fast_exp(-TotTestingRateSE[ia][0][Sex]);
+			NewHIVgroup[0] = NegNoHCT[ia] * ProbAcqU * fast_exp(-TotTestingRateSE[ia][0][Sex]);
+			NegPastHCT_E[ia] = (NegPastHCT[ia] + NegNoHCT[ia] * (1.0 - fast_exp(-
 				TotTestingRateSE[ia][0][Sex]))) * (1.0 - ProbAcqT);
-			NewHIVgroup[1] = (NegPastHCT[ia] + NegNoHCT[ia] * (1.0 - exp(-
+			NewHIVgroup[1] = (NegPastHCT[ia] + NegNoHCT[ia] * (1.0 - fast_exp(-
 				TotTestingRateSE[ia][0][Sex]))) * ProbAcqT;
 			NewHIV[ia] = NewHIVgroup[0] + NewHIVgroup[1];
 			if(PrEPorVM==1 && Sex==0 && MSMind==0){
@@ -1663,87 +1689,87 @@ void Adult::GetEndProfile()
 		// Calculate transitions for HIV-positive untreated states
 		// (a) Acute infections
 		if(VirginInd==0){
-			PosNoHCT_E[ia][0] = PosNoHCT[ia][0] * exp(-MnthlyCD4trans[ia][0][Sex]) *
-				exp(-PosTesting[0]) + NewHIVgroup[0] * (1.0 - ProbExitAtEntry[ia][0][Sex]);
-			PosHCTpreHIV_E[ia][0] = PosHCTpreHIV[ia][0] * exp(-MnthlyCD4trans[ia][0][Sex]) +
-				PosNoHCT[ia][0] * exp(-MnthlyCD4trans[ia][0][Sex]) * (1.0 - exp(-
+			PosNoHCT_E[ia][0] = PosNoHCT[ia][0] * fast_exp(-MnthlyCD4trans[ia][0][Sex]) *
+				fast_exp(-PosTesting[0]) + NewHIVgroup[0] * (1.0 - ProbExitAtEntry[ia][0][Sex]);
+			PosHCTpreHIV_E[ia][0] = PosHCTpreHIV[ia][0] * fast_exp(-MnthlyCD4trans[ia][0][Sex]) +
+				PosNoHCT[ia][0] * fast_exp(-MnthlyCD4trans[ia][0][Sex]) * (1.0 - fast_exp(-
 				PosTesting[0])) + NewHIVgroup[1] * (1.0 - ProbExitAtEntry[ia][0][Sex]);
 			if(PrEPorVM==1){
-				PosDiagnosedPreART_E[ia][0] = PosDiagnosedPreART[ia][0] * exp(-
+				PosDiagnosedPreART_E[ia][0] = PosDiagnosedPreART[ia][0] * fast_exp(-
 					MnthlyCD4trans[ia][0][Sex]) + NewHIVgroup[2] * (1.0 -
 					ProbExitAtEntry[ia][0][Sex]);
 			}
 		}
 		// (b) Post-acute, previously untested
 		for(is=1; is<4; is++){
-			PosNoHCT_E[ia][is] = PosNoHCT[ia][is] * exp(-MnthlyCD4trans[ia][is][Sex]) *
-				exp(-PosTesting[is]);}
-		PosNoHCT_E[ia][4] = PosNoHCT[ia][4] * exp(-PosTesting[4]);
+			PosNoHCT_E[ia][is] = PosNoHCT[ia][is] * fast_exp(-MnthlyCD4trans[ia][is][Sex]) *
+				fast_exp(-PosTesting[is]);}
+		PosNoHCT_E[ia][4] = PosNoHCT[ia][4] * fast_exp(-PosTesting[4]);
 		for(is=3; is<5; is++){
-			PosNoHCT_E[ia][is] *= exp(-MnthlyAIDSmort[ia][is-3][Sex]);}
+			PosNoHCT_E[ia][is] *= fast_exp(-MnthlyAIDSmort[ia][is-3][Sex]);}
 		for(is=1; is<4; is++){
-			PosNoHCT_E[ia][is] += PosNoHCT[ia][is-1] * (1.0 - exp(-MnthlyCD4trans[ia][is-1][Sex])) *
-				(1.0 - ProbExitAtEntry[ia][is][Sex]) * exp(-PosTesting[is-1]);}
-		PosNoHCT_E[ia][4] += PosNoHCT[ia][3] * exp(-PosTesting[3] - MnthlyAIDSmort[ia][0][Sex]) *
-			(1.0 - exp(-MnthlyCD4trans[ia][3][Sex])) * (1.0 - ProbExitAtEntry[ia][4][Sex]);
+			PosNoHCT_E[ia][is] += PosNoHCT[ia][is-1] * (1.0 - fast_exp(-MnthlyCD4trans[ia][is-1][Sex])) *
+				(1.0 - ProbExitAtEntry[ia][is][Sex]) * fast_exp(-PosTesting[is-1]);}
+		PosNoHCT_E[ia][4] += PosNoHCT[ia][3] * fast_exp(-PosTesting[3] - MnthlyAIDSmort[ia][0][Sex]) *
+			(1.0 - fast_exp(-MnthlyCD4trans[ia][3][Sex])) * (1.0 - ProbExitAtEntry[ia][4][Sex]);
 		if(VirginInd==0){
 			PosNoHCT_E[ia][1] += NewHIVgroup[0] * ProbExitAtEntry[ia][0][Sex];}
 		for(is=2; is<4; is++){
-			PosNoHCT_E[ia][is] += PosNoHCT[ia][is-2] * (1.0 - exp(-MnthlyCD4trans[ia][is-2][Sex])) *
-				ProbExitAtEntry[ia][is-1][Sex] * exp(-PosTesting[is-2]);}
-		PosNoHCT_E[ia][4] += PosNoHCT[ia][2] * (1.0 - exp(-MnthlyCD4trans[ia][2][Sex])) *
-			ProbExitAtEntry[ia][3][Sex] * Fraction200 * exp(-PosTesting[2]);
+			PosNoHCT_E[ia][is] += PosNoHCT[ia][is-2] * (1.0 - fast_exp(-MnthlyCD4trans[ia][is-2][Sex])) *
+				ProbExitAtEntry[ia][is-1][Sex] * fast_exp(-PosTesting[is-2]);}
+		PosNoHCT_E[ia][4] += PosNoHCT[ia][2] * (1.0 - fast_exp(-MnthlyCD4trans[ia][2][Sex])) *
+			ProbExitAtEntry[ia][3][Sex] * Fraction200 * fast_exp(-PosTesting[2]);
 		// (c) Post-acute, last tested HIV-negative
 		for(is=1; is<4; is++){
-			PosHCTpreHIV_E[ia][is] = PosHCTpreHIV[ia][is] * exp(-MnthlyCD4trans[ia][is][Sex]) *
-				exp(-PosTesting[is+5]);}
-		PosHCTpreHIV_E[ia][4] = PosHCTpreHIV[ia][4] * exp(-PosTesting[9]);
+			PosHCTpreHIV_E[ia][is] = PosHCTpreHIV[ia][is] * fast_exp(-MnthlyCD4trans[ia][is][Sex]) *
+				fast_exp(-PosTesting[is+5]);}
+		PosHCTpreHIV_E[ia][4] = PosHCTpreHIV[ia][4] * fast_exp(-PosTesting[9]);
 		for(is=3; is<5; is++){
-			PosHCTpreHIV_E[ia][is] *= exp(-MnthlyAIDSmort[ia][is-3][Sex]);}
-		PosHCTpreHIV_E[ia][1] += PosHCTpreHIV[ia][0] * (1.0 - exp(-MnthlyCD4trans[ia][0][Sex])) *
+			PosHCTpreHIV_E[ia][is] *= fast_exp(-MnthlyAIDSmort[ia][is-3][Sex]);}
+		PosHCTpreHIV_E[ia][1] += PosHCTpreHIV[ia][0] * (1.0 - fast_exp(-MnthlyCD4trans[ia][0][Sex])) *
 			(1.0 - ProbExitAtEntry[ia][1][Sex]);
 		for(is=2; is<4; is++){
-			PosHCTpreHIV_E[ia][is] += PosHCTpreHIV[ia][is-1] * (1.0 - exp(-MnthlyCD4trans[ia][is-1][Sex])) *
-				(1.0 - ProbExitAtEntry[ia][is][Sex]) * exp(-PosTesting[is+4]);}
-		PosHCTpreHIV_E[ia][4] += PosHCTpreHIV[ia][3] * exp(-PosTesting[8] - MnthlyAIDSmort[ia][0][Sex]) *
-			(1.0 - exp(-MnthlyCD4trans[ia][3][Sex])) * (1.0 - ProbExitAtEntry[ia][4][Sex]);
+			PosHCTpreHIV_E[ia][is] += PosHCTpreHIV[ia][is-1] * (1.0 - fast_exp(-MnthlyCD4trans[ia][is-1][Sex])) *
+				(1.0 - ProbExitAtEntry[ia][is][Sex]) * fast_exp(-PosTesting[is+4]);}
+		PosHCTpreHIV_E[ia][4] += PosHCTpreHIV[ia][3] * fast_exp(-PosTesting[8] - MnthlyAIDSmort[ia][0][Sex]) *
+			(1.0 - fast_exp(-MnthlyCD4trans[ia][3][Sex])) * (1.0 - ProbExitAtEntry[ia][4][Sex]);
 		if(VirginInd==0){
 			PosHCTpreHIV_E[ia][1] += NewHIVgroup[1] * ProbExitAtEntry[ia][0][Sex];}
-		PosHCTpreHIV_E[ia][2] += PosHCTpreHIV[ia][0] * (1.0 - exp(-MnthlyCD4trans[ia][0][Sex])) *
+		PosHCTpreHIV_E[ia][2] += PosHCTpreHIV[ia][0] * (1.0 - fast_exp(-MnthlyCD4trans[ia][0][Sex])) *
 			ProbExitAtEntry[ia][1][Sex];
-		PosHCTpreHIV_E[ia][3] += PosHCTpreHIV[ia][1] * (1.0 - exp(-MnthlyCD4trans[ia][1][Sex])) *
-			ProbExitAtEntry[ia][2][Sex] * exp(-PosTesting[6]);
-		PosHCTpreHIV_E[ia][4] += PosHCTpreHIV[ia][2] * (1.0 - exp(-MnthlyCD4trans[ia][2][Sex])) *
-			ProbExitAtEntry[ia][3][Sex] * Fraction200 * exp(-PosTesting[7]);
-		Temp1 = PosNoHCT[ia][0] * (1.0 - exp(-MnthlyCD4trans[ia][0][Sex])) * (1.0 - exp(-PosTesting[0]));
+		PosHCTpreHIV_E[ia][3] += PosHCTpreHIV[ia][1] * (1.0 - fast_exp(-MnthlyCD4trans[ia][1][Sex])) *
+			ProbExitAtEntry[ia][2][Sex] * fast_exp(-PosTesting[6]);
+		PosHCTpreHIV_E[ia][4] += PosHCTpreHIV[ia][2] * (1.0 - fast_exp(-MnthlyCD4trans[ia][2][Sex])) *
+			ProbExitAtEntry[ia][3][Sex] * Fraction200 * fast_exp(-PosTesting[7]);
+		Temp1 = PosNoHCT[ia][0] * (1.0 - fast_exp(-MnthlyCD4trans[ia][0][Sex])) * (1.0 - fast_exp(-PosTesting[0]));
 		PosHCTpreHIV_E[ia][1] += Temp1 * (1.0 - ProbExitAtEntry[ia][1][Sex]);
 		PosHCTpreHIV_E[ia][2] += Temp1 * ProbExitAtEntry[ia][1][Sex];
 		// (d) Get numbers recently diagnosed
 		if(VirginInd==0){
 			for(is=0; is<2; is++){
-				NewDiag[is][0] = PosNoHCT[ia][is+1] * (1.0 - exp(-TotTestingRateSE[ia][is+3][Sex])) *
+				NewDiag[is][0] = PosNoHCT[ia][is+1] * (1.0 - fast_exp(-TotTestingRateSE[ia][is+3][Sex])) *
 					(1.0 - HCTtoART_SE[ia][is+1][Sex]/TotTestingRateSE[ia][is+3][Sex]);
-				NewDiag[is][1] = PosHCTpreHIV[ia][is+1] * (1.0 - exp(-TotTestingRateSE[ia][is+8][Sex])) *
+				NewDiag[is][1] = PosHCTpreHIV[ia][is+1] * (1.0 - fast_exp(-TotTestingRateSE[ia][is+8][Sex])) *
 					(1.0 - HCTtoART_SE[ia][is+6][Sex]/TotTestingRateSE[ia][is+8][Sex]);
 			}
 			for(is=2; is<4; is++){
-				NewDiag[is][0] = PosNoHCT[ia][is+1] * (1.0 - exp(-TotTestingRateSE[ia][is+3][Sex] +
+				NewDiag[is][0] = PosNoHCT[ia][is+1] * (1.0 - fast_exp(-TotTestingRateSE[ia][is+3][Sex] +
 					HCTtoART_SE[ia][is+1][Sex]));
-				NewDiag[is][1] = PosHCTpreHIV[ia][is+1] * (1.0 - exp(-TotTestingRateSE[ia][is+8][Sex] +
+				NewDiag[is][1] = PosHCTpreHIV[ia][is+1] * (1.0 - fast_exp(-TotTestingRateSE[ia][is+8][Sex] +
 					HCTtoART_SE[ia][is+6][Sex]));
 			}
 		}
 		else{
 			for(is=0; is<2; is++){
-				NewDiag[is][0] = PosNoHCT[ia][is+1] * (1.0 - exp(-TestingRateV[ia][is+1][Sex])) *
+				NewDiag[is][0] = PosNoHCT[ia][is+1] * (1.0 - fast_exp(-TestingRateV[ia][is+1][Sex])) *
 					(1.0 - HCTtoART_V[ia][is+1][Sex]/TestingRateV[ia][is+1][Sex]);
-				NewDiag[is][1] = PosHCTpreHIV[ia][is+1] * (1.0 - exp(-TestingRateV[ia][is+1][Sex])) *
+				NewDiag[is][1] = PosHCTpreHIV[ia][is+1] * (1.0 - fast_exp(-TestingRateV[ia][is+1][Sex])) *
 					(1.0 - HCTtoART_V[ia][is+1][Sex]/TestingRateV[ia][is+1][Sex]);
 			}
 			for(is=2; is<4; is++){
-				NewDiag[is][0] = PosNoHCT[ia][is+1] * (1.0 - exp(-TestingRateV[ia][is+1][Sex] +
+				NewDiag[is][0] = PosNoHCT[ia][is+1] * (1.0 - fast_exp(-TestingRateV[ia][is+1][Sex] +
 					HCTtoART_V[ia][is+1][Sex]));
-				NewDiag[is][1] = PosHCTpreHIV[ia][is+1] * (1.0 - exp(-TestingRateV[ia][is+1][Sex] +
+				NewDiag[is][1] = PosHCTpreHIV[ia][is+1] * (1.0 - fast_exp(-TestingRateV[ia][is+1][Sex] +
 					HCTtoART_V[ia][is+1][Sex]));
 			}
 		}
@@ -1751,33 +1777,33 @@ void Adult::GetEndProfile()
 		// (e) Post-acute, previously diagnosed HIV-positive
 		// (e1) Firstly the people who were previously diagnosed in the relevant CD4 state
 		for(is=1; is<4; is++){
-			PosDiagnosedPreART_E[ia][is] = PosDiagnosedPreART[ia][is] * exp(-MnthlyCD4trans[ia][is][Sex]);
-			if (ia<5){ PosDiagnosedPreART_E[ia][is] *= exp(-ARTinitByStage[is][2]); }
+			PosDiagnosedPreART_E[ia][is] = PosDiagnosedPreART[ia][is] * fast_exp(-MnthlyCD4trans[ia][is][Sex]);
+			if (ia<5){ PosDiagnosedPreART_E[ia][is] *= fast_exp(-ARTinitByStage[is][2]); }
 			else{
 				if (VirginInd == 0){
-					PosDiagnosedPreART_E[ia][is] *= exp(-ARTinitByStage[is][Sex] - HCTtoART_SE[ia][10 + is][Sex]);
+					PosDiagnosedPreART_E[ia][is] *= fast_exp(-ARTinitByStage[is][Sex] - HCTtoART_SE[ia][10 + is][Sex]);
 				}
 				else{
-					PosDiagnosedPreART_E[ia][is] *= exp(-ARTinitByStage[is][Sex] - HCTtoART_V[ia][is][Sex] * RetestPos);
+					PosDiagnosedPreART_E[ia][is] *= fast_exp(-ARTinitByStage[is][Sex] - HCTtoART_V[ia][is][Sex] * RetestPos);
 				}
 			}
 		}
 		PosDiagnosedPreART_E[ia][4] = PosDiagnosedPreART[ia][4];
 		if(ia<5){
-			PosDiagnosedPreART_E[ia][4] *= exp(-ARTinitByStage[4][2]);}
+			PosDiagnosedPreART_E[ia][4] *= fast_exp(-ARTinitByStage[4][2]);}
 		else{
 			if (VirginInd == 0){
-				PosDiagnosedPreART_E[ia][4] *= exp(-ARTinitByStage[4][Sex] - HCTtoART_SE[ia][14][Sex]);
+				PosDiagnosedPreART_E[ia][4] *= fast_exp(-ARTinitByStage[4][Sex] - HCTtoART_SE[ia][14][Sex]);
 			}
 			else{
-				PosDiagnosedPreART_E[ia][4] *= exp(-ARTinitByStage[4][Sex] - HCTtoART_V[ia][4][Sex] * RetestPos);
+				PosDiagnosedPreART_E[ia][4] *= fast_exp(-ARTinitByStage[4][Sex] - HCTtoART_V[ia][4][Sex] * RetestPos);
 			}
 		}
 		for(is=3; is<5; is++){
-			PosDiagnosedPreART_E[ia][is] *= exp(-MnthlyAIDSmort[ia][is-3][Sex]);}
+			PosDiagnosedPreART_E[ia][is] *= fast_exp(-MnthlyAIDSmort[ia][is-3][Sex]);}
 		// (e2) Add number previously diagnosed from previous CD4 state
 		for(is=1; is<5; is++){
-			Temp1 = PosDiagnosedPreART[ia][is-1] * (1.0 - exp(-MnthlyCD4trans[ia][is-1][Sex])) *
+			Temp1 = PosDiagnosedPreART[ia][is-1] * (1.0 - fast_exp(-MnthlyCD4trans[ia][is-1][Sex])) *
 				(1.0 - ProbExitAtEntry[ia][is][Sex]);
 			if(is==1){
 				Temp2 = Temp1 * (1.0 - AcuteLink);
@@ -1785,23 +1811,23 @@ void Adult::GetEndProfile()
 				Temp1 = Temp2;
 			}
 			if (is>1){
-				if (ia < 5){ Temp1 *= exp(-ARTinitByStage[is - 1][2]); }
+				if (ia < 5){ Temp1 *= fast_exp(-ARTinitByStage[is - 1][2]); }
 				else{
 					if (VirginInd == 0){
-						Temp1 *= exp(-ARTinitByStage[is - 1][Sex] - HCTtoART_SE[ia][9 + is][Sex]);
+						Temp1 *= fast_exp(-ARTinitByStage[is - 1][Sex] - HCTtoART_SE[ia][9 + is][Sex]);
 					}
 					else{
-						Temp1 *= exp(-ARTinitByStage[is - 1][Sex] - HCTtoART_V[ia][is-1][Sex] * RetestPos);
+						Temp1 *= fast_exp(-ARTinitByStage[is - 1][Sex] - HCTtoART_V[ia][is-1][Sex] * RetestPos);
 					}
 				}
 			}
 			if(is==4){
-				Temp1 *= exp(-MnthlyAIDSmort[ia][0][Sex]);}
+				Temp1 *= fast_exp(-MnthlyAIDSmort[ia][0][Sex]);}
 			PosDiagnosedPreART_E[ia][is] += Temp1;
 		}
 		// (e3) Add number previously diagnosed from 2 states prior
 		for(is=2; is<5; is++){
-			Temp1 = PosDiagnosedPreART[ia][is-2] * (1.0 - exp(-MnthlyCD4trans[ia][is-2][Sex])) *
+			Temp1 = PosDiagnosedPreART[ia][is-2] * (1.0 - fast_exp(-MnthlyCD4trans[ia][is-2][Sex])) *
 				ProbExitAtEntry[ia][is-1][Sex];
 			if(is==2){
 				Temp2 = Temp1 * (1.0 - AcuteLink);
@@ -1809,13 +1835,13 @@ void Adult::GetEndProfile()
 				Temp1 = Temp2;
 			}
 			if(is>2){
-				if (ia<5){ Temp1 *= exp(-ARTinitByStage[is - 2][2]); }
+				if (ia<5){ Temp1 *= fast_exp(-ARTinitByStage[is - 2][2]); }
 				else{
 					if (VirginInd == 0){
-						Temp1 *= exp(-ARTinitByStage[is - 2][Sex] - HCTtoART_SE[ia][8 + is][Sex]);
+						Temp1 *= fast_exp(-ARTinitByStage[is - 2][Sex] - HCTtoART_SE[ia][8 + is][Sex]);
 					}
 					else{
-						Temp1 *= exp(-ARTinitByStage[is - 2][Sex] - HCTtoART_V[ia][is - 2][Sex] * RetestPos);
+						Temp1 *= fast_exp(-ARTinitByStage[is - 2][Sex] - HCTtoART_V[ia][is - 2][Sex] * RetestPos);
 					}
 				}
 			}
@@ -1826,90 +1852,90 @@ void Adult::GetEndProfile()
 		// (e4) Add new HIV diagnoses in the relevant CD4 state
 		for(is=1; is<3; is++){
 			PosDiagnosedPreART_E[ia][is] += (NewDiag[is-1][0] + NewDiag[is-1][1]) *
-				exp(-MnthlyCD4trans[ia][is][Sex]);
+				fast_exp(-MnthlyCD4trans[ia][is][Sex]);
 		}
-		Temp1 = exp(-MnthlyCD4trans[ia][3][Sex] - MnthlyAIDSmort[ia][0][Sex]);
+		Temp1 = fast_exp(-MnthlyCD4trans[ia][3][Sex] - MnthlyAIDSmort[ia][0][Sex]);
 		if(VirginInd==0){
-			PosDiagnosedPreART_E[ia][3] += (NewDiag[2][0] * exp(-HCTtoART_SE[ia][3][Sex]) +
-				NewDiag[2][1] * exp(-HCTtoART_SE[ia][8][Sex])) * Temp1;}
+			PosDiagnosedPreART_E[ia][3] += (NewDiag[2][0] * fast_exp(-HCTtoART_SE[ia][3][Sex]) +
+				NewDiag[2][1] * fast_exp(-HCTtoART_SE[ia][8][Sex])) * Temp1;}
 		else{
 			PosDiagnosedPreART_E[ia][3] += (NewDiag[2][0] + NewDiag[2][1]) *
-				 exp(-HCTtoART_V[ia][3][Sex]) * Temp1;}
-		Temp1 = exp(-MnthlyAIDSmort[ia][1][Sex]);
+				 fast_exp(-HCTtoART_V[ia][3][Sex]) * Temp1;}
+		Temp1 = fast_exp(-MnthlyAIDSmort[ia][1][Sex]);
 		if(VirginInd==0){
-			PosDiagnosedPreART_E[ia][4] += (NewDiag[3][0] * exp(-HCTtoART_SE[ia][4][Sex]) +
-				NewDiag[3][1] * exp(-HCTtoART_SE[ia][9][Sex])) * Temp1;}
+			PosDiagnosedPreART_E[ia][4] += (NewDiag[3][0] * fast_exp(-HCTtoART_SE[ia][4][Sex]) +
+				NewDiag[3][1] * fast_exp(-HCTtoART_SE[ia][9][Sex])) * Temp1;}
 		else{
 			PosDiagnosedPreART_E[ia][4] += (NewDiag[3][0] + NewDiag[3][1]) *
-				exp(-HCTtoART_V[ia][4][Sex]) * Temp1;}
+				fast_exp(-HCTtoART_V[ia][4][Sex]) * Temp1;}
 		// (e5) Add new HIV diagnoses from the previous CD4 state
 		PosDiagnosedPreART_E[ia][1] += NewDiagAcute * (1.0 - AcuteLink);
 		NewARTacute += NewDiagAcute * AcuteLink;
 		for(is=2; is<4; is++){
 			PosDiagnosedPreART_E[ia][is] += (NewDiag[is-2][0] + NewDiag[is-2][1]) * (1.0 -
-				exp(-MnthlyCD4trans[ia][is-1][Sex])) * (1.0 - ProbExitAtEntry[ia][is][Sex]);
+				fast_exp(-MnthlyCD4trans[ia][is-1][Sex])) * (1.0 - ProbExitAtEntry[ia][is][Sex]);
 		}
-		Temp1 = (1.0 - exp(-MnthlyCD4trans[ia][3][Sex])) * exp(-MnthlyAIDSmort[ia][0][Sex]) *
+		Temp1 = (1.0 - fast_exp(-MnthlyCD4trans[ia][3][Sex])) * fast_exp(-MnthlyAIDSmort[ia][0][Sex]) *
 			(1.0 - ProbExitAtEntry[ia][4][Sex]);
 		if(VirginInd==0){
-			PosDiagnosedPreART_E[ia][4] += (NewDiag[2][0] * exp(-HCTtoART_SE[ia][3][Sex]) +
-				NewDiag[2][1] * exp(-HCTtoART_SE[ia][8][Sex])) * Temp1;}
+			PosDiagnosedPreART_E[ia][4] += (NewDiag[2][0] * fast_exp(-HCTtoART_SE[ia][3][Sex]) +
+				NewDiag[2][1] * fast_exp(-HCTtoART_SE[ia][8][Sex])) * Temp1;}
 		else{
 			PosDiagnosedPreART_E[ia][4] += (NewDiag[2][0] + NewDiag[2][1]) *
-				 exp(-HCTtoART_V[ia][3][Sex]) * Temp1;}
+				 fast_exp(-HCTtoART_V[ia][3][Sex]) * Temp1;}
 		// (e6) Add new HIV diagnoses from 2 states prior
 		PosDiagnosedPreART_E[ia][3] += (NewDiag[0][0] + NewDiag[0][1]) * (1.0 -
-			exp(-MnthlyCD4trans[ia][1][Sex])) * ProbExitAtEntry[ia][2][Sex];
+			fast_exp(-MnthlyCD4trans[ia][1][Sex])) * ProbExitAtEntry[ia][2][Sex];
 		PosDiagnosedPreART_E[ia][4] += (NewDiag[1][0] + NewDiag[1][1]) * (1.0 -
-			exp(-MnthlyCD4trans[ia][2][Sex])) * ProbExitAtEntry[ia][3][Sex] *
+			fast_exp(-MnthlyCD4trans[ia][2][Sex])) * ProbExitAtEntry[ia][3][Sex] *
 			Fraction200;
 		// (f) Number starting ART
 		for(is=0; is<2; is++){
-			StartingART[ia][is] = PosNoHCT[ia][is+1] * (1.0 - exp(-PosTesting[is+1])) *
+			StartingART[ia][is] = PosNoHCT[ia][is+1] * (1.0 - fast_exp(-PosTesting[is+1])) *
 				(TestingToART[is+1]/PosTesting[is+1]) + PosHCTpreHIV[ia][is+1] *
-				(1.0 - exp(-PosTesting[is+6])) * (TestingToART[is+6]/PosTesting[is+6]);
+				(1.0 - fast_exp(-PosTesting[is+6])) * (TestingToART[is+6]/PosTesting[is+6]);
 			if (VirginInd == 0){
 				if (ia < 5){
-					StartingART[ia][is] += PosDiagnosedPreART[ia][is + 1] * (1.0 - exp(-
+					StartingART[ia][is] += PosDiagnosedPreART[ia][is + 1] * (1.0 - fast_exp(-
 						ARTinitByStage[is + 1][2]));
 				}
 				else{
-					StartingART[ia][is] += PosDiagnosedPreART[ia][is + 1] * (1.0 - exp(-
+					StartingART[ia][is] += PosDiagnosedPreART[ia][is + 1] * (1.0 - fast_exp(-
 						ARTinitByStage[is + 1][Sex] - HCTtoART_SE[ia][11 + is][Sex]));
 				}
 			}
 			else{
 				if (ia < 5){
-					StartingART[ia][is] += PosDiagnosedPreART[ia][is + 1] * (1.0 - exp(-
+					StartingART[ia][is] += PosDiagnosedPreART[ia][is + 1] * (1.0 - fast_exp(-
 						ARTinitByStage[is + 1][2]));
 				}
 				else{
-					StartingART[ia][is] += PosDiagnosedPreART[ia][is + 1] * (1.0 - exp(-
+					StartingART[ia][is] += PosDiagnosedPreART[ia][is + 1] * (1.0 - fast_exp(-
 						ARTinitByStage[is + 1][Sex] - HCTtoART_V[ia][1 + is][Sex] * RetestPos));
 				}
 			}
 		}
 		StartingART[ia][0] += NewARTacute;
 		for(is=2; is<4; is++){
-			StartingART[ia][is] = PosNoHCT[ia][is+1] * (1.0 - exp(-TestingToART[is+1] -
+			StartingART[ia][is] = PosNoHCT[ia][is+1] * (1.0 - fast_exp(-TestingToART[is+1] -
 				MnthlyAIDSmort[ia][is-2][Sex])) * TestingToART[is+1]/(TestingToART[is+1] +
-				MnthlyAIDSmort[ia][is-2][Sex]) + PosHCTpreHIV[ia][is+1] * (1.0 - exp(-
+				MnthlyAIDSmort[ia][is-2][Sex]) + PosHCTpreHIV[ia][is+1] * (1.0 - fast_exp(-
 				TestingToART[is+6] - MnthlyAIDSmort[ia][is-2][Sex])) * TestingToART[is+6]/
 				(TestingToART[is+6] + MnthlyAIDSmort[ia][is-2][Sex]);
 			if (ia<5){
-				StartingART[ia][is] += PosDiagnosedPreART[ia][is + 1] * (1.0 - exp(-
+				StartingART[ia][is] += PosDiagnosedPreART[ia][is + 1] * (1.0 - fast_exp(-
 					ARTinitByStage[is + 1][2] - MnthlyAIDSmort[ia][is - 2][Sex])) *
 					ARTinitByStage[is + 1][2] / (ARTinitByStage[is + 1][2] + MnthlyAIDSmort[ia][is - 2][Sex]);
 			}
 			else{
 				if (VirginInd == 0){
-					StartingART[ia][is] += PosDiagnosedPreART[ia][is + 1] * (1.0 - exp(-
+					StartingART[ia][is] += PosDiagnosedPreART[ia][is + 1] * (1.0 - fast_exp(-
 						ARTinitByStage[is + 1][Sex] - HCTtoART_SE[ia][11 + is][Sex] - MnthlyAIDSmort[ia][is - 2][Sex])) *
 						(ARTinitByStage[is + 1][Sex] + HCTtoART_SE[ia][11 + is][Sex]) / (ARTinitByStage[is + 1][Sex] +
 						HCTtoART_SE[ia][11 + is][Sex] + MnthlyAIDSmort[ia][is - 2][Sex]);
 				}
 				else{
-					StartingART[ia][is] += PosDiagnosedPreART[ia][is + 1] * (1.0 - exp(-
+					StartingART[ia][is] += PosDiagnosedPreART[ia][is + 1] * (1.0 - fast_exp(-
 						ARTinitByStage[is + 1][Sex] - HCTtoART_V[ia][1 + is][Sex] * RetestPos - MnthlyAIDSmort[ia][is - 2][Sex])) *
 						(ARTinitByStage[is + 1][Sex] + HCTtoART_V[ia][1 + is][Sex] * RetestPos) / (ARTinitByStage[is + 1][Sex] +
 						HCTtoART_V[ia][1 + is][Sex] * RetestPos + MnthlyAIDSmort[ia][is - 2][Sex]);
@@ -1919,18 +1945,18 @@ void Adult::GetEndProfile()
 		// (g) Number who started ART prior to current month
 		if(Sex==0){
 			for(id=0; id<5; id++){
-				OnARTpre500_E[ia][id] = OnARTpre500[ia][id] * exp(-MortByARTdurM[ia][0][id]);
-				OnART500_E[ia][id] = OnART500[ia][id] * exp(-MortByARTdurM[ia][1][id]);
-				OnART350_E[ia][id] = OnART350[ia][id] * exp(-MortByARTdurM[ia][2][id]);
-				OnART200_E[ia][id] = OnART200[ia][id] * exp(-MortByARTdurM[ia][3][id]);
+				OnARTpre500_E[ia][id] = OnARTpre500[ia][id] * fast_exp(-MortByARTdurM[ia][0][id]);
+				OnART500_E[ia][id] = OnART500[ia][id] * fast_exp(-MortByARTdurM[ia][1][id]);
+				OnART350_E[ia][id] = OnART350[ia][id] * fast_exp(-MortByARTdurM[ia][2][id]);
+				OnART200_E[ia][id] = OnART200[ia][id] * fast_exp(-MortByARTdurM[ia][3][id]);
 			}
 		}
 		else{
 			for(id=0; id<5; id++){
-				OnARTpre500_E[ia][id] = OnARTpre500[ia][id] * exp(-MortByARTdurF[ia][0][id]);
-				OnART500_E[ia][id] = OnART500[ia][id] * exp(-MortByARTdurF[ia][1][id]);
-				OnART350_E[ia][id] = OnART350[ia][id] * exp(-MortByARTdurF[ia][2][id]);
-				OnART200_E[ia][id] = OnART200[ia][id] * exp(-MortByARTdurF[ia][3][id]);
+				OnARTpre500_E[ia][id] = OnARTpre500[ia][id] * fast_exp(-MortByARTdurF[ia][0][id]);
+				OnART500_E[ia][id] = OnART500[ia][id] * fast_exp(-MortByARTdurF[ia][1][id]);
+				OnART350_E[ia][id] = OnART350[ia][id] * fast_exp(-MortByARTdurF[ia][2][id]);
+				OnART200_E[ia][id] = OnART200[ia][id] * fast_exp(-MortByARTdurF[ia][3][id]);
 			}
 		}
 		// (h) Add number who started ART in current month
@@ -1987,8 +2013,8 @@ void Adult::GetEndProfile()
 		Temp2 = 0.0;
 		for (ia = 5; ia < 81; ia++){
 			for (is = 0; is < 2; is++){
-				Temp1 += (PosNoHCT[ia][is + 3] + PosHCTpreHIV[ia][is + 3]) * (1.0 - exp(-MnthlyAIDSmort[ia][is][Sex]));
-				Temp2 += PosDiagnosedPreART[ia][is + 3] * (1.0 - exp(-MnthlyAIDSmort[ia][is][Sex]));
+				Temp1 += (PosNoHCT[ia][is + 3] + PosHCTpreHIV[ia][is + 3]) * (1.0 - fast_exp(-MnthlyAIDSmort[ia][is][Sex]));
+				Temp2 += PosDiagnosedPreART[ia][is + 3] * (1.0 - fast_exp(-MnthlyAIDSmort[ia][is][Sex]));
 			}
 		}
 		AIDSdeathsUndiag.out[CurrSim - 1][CurrYear - StartYear] += Temp1;
@@ -1997,27 +2023,27 @@ void Adult::GetEndProfile()
 		Temp2 = 0.0;
 		for (ia = 5; ia < 81; ia++){
 			if (Sex == 0){
-				Temp1 += OnARTpre500[ia][0] * (1.0 - exp(-MortByARTdurM[ia][0][0])) +
-					OnART500[ia][0] * (1.0 - exp(-MortByARTdurM[ia][1][0])) +
-					OnART350[ia][0] * (1.0 - exp(-MortByARTdurM[ia][2][0])) +
-					OnART200[ia][0] * (1.0 - exp(-MortByARTdurM[ia][3][0]));
+				Temp1 += OnARTpre500[ia][0] * (1.0 - fast_exp(-MortByARTdurM[ia][0][0])) +
+					OnART500[ia][0] * (1.0 - fast_exp(-MortByARTdurM[ia][1][0])) +
+					OnART350[ia][0] * (1.0 - fast_exp(-MortByARTdurM[ia][2][0])) +
+					OnART200[ia][0] * (1.0 - fast_exp(-MortByARTdurM[ia][3][0]));
 				for (id = 1; id < 5; id++){
-					Temp2 += OnARTpre500[ia][id] * (1.0 - exp(-MortByARTdurM[ia][0][id])) +
-						OnART500[ia][id] * (1.0 - exp(-MortByARTdurM[ia][1][id])) +
-						OnART350[ia][id] * (1.0 - exp(-MortByARTdurM[ia][2][id])) +
-						OnART200[ia][id] * (1.0 - exp(-MortByARTdurM[ia][3][id]));
+					Temp2 += OnARTpre500[ia][id] * (1.0 - fast_exp(-MortByARTdurM[ia][0][id])) +
+						OnART500[ia][id] * (1.0 - fast_exp(-MortByARTdurM[ia][1][id])) +
+						OnART350[ia][id] * (1.0 - fast_exp(-MortByARTdurM[ia][2][id])) +
+						OnART200[ia][id] * (1.0 - fast_exp(-MortByARTdurM[ia][3][id]));
 				}
 			}
 			else{
-				Temp1 += OnARTpre500[ia][0] * (1.0 - exp(-MortByARTdurF[ia][0][0])) +
-					OnART500[ia][0] * (1.0 - exp(-MortByARTdurF[ia][1][0])) +
-					OnART350[ia][0] * (1.0 - exp(-MortByARTdurF[ia][2][0])) +
-					OnART200[ia][0] * (1.0 - exp(-MortByARTdurF[ia][3][0]));
+				Temp1 += OnARTpre500[ia][0] * (1.0 - fast_exp(-MortByARTdurF[ia][0][0])) +
+					OnART500[ia][0] * (1.0 - fast_exp(-MortByARTdurF[ia][1][0])) +
+					OnART350[ia][0] * (1.0 - fast_exp(-MortByARTdurF[ia][2][0])) +
+					OnART200[ia][0] * (1.0 - fast_exp(-MortByARTdurF[ia][3][0]));
 				for (id = 1; id < 5; id++){
-					Temp2 += OnARTpre500[ia][id] * (1.0 - exp(-MortByARTdurF[ia][0][id])) +
-						OnART500[ia][id] * (1.0 - exp(-MortByARTdurF[ia][1][id])) +
-						OnART350[ia][id] * (1.0 - exp(-MortByARTdurF[ia][2][id])) +
-						OnART200[ia][id] * (1.0 - exp(-MortByARTdurF[ia][3][id]));
+					Temp2 += OnARTpre500[ia][id] * (1.0 - fast_exp(-MortByARTdurF[ia][0][id])) +
+						OnART500[ia][id] * (1.0 - fast_exp(-MortByARTdurF[ia][1][id])) +
+						OnART350[ia][id] * (1.0 - fast_exp(-MortByARTdurF[ia][2][id])) +
+						OnART200[ia][id] * (1.0 - fast_exp(-MortByARTdurF[ia][3][id]));
 				}
 			}
 		}
@@ -2038,9 +2064,9 @@ void Adult::GetEndProfile()
 	else{
 		UpperAge = 20;}
 	if(PrEPorVM==1){
-		StopRegHCT = 1.0 - exp(-1.0/(12.0 * RegHCTdur[Sex]));
-		StopPrEP = 1.0 - exp(-1.0/(12.0 * PrEPdur[Sex]));
-		StopVM = 1.0 - exp(-1.0/(12.0 * VMdur));
+		StopRegHCT = 1.0 - fast_exp(-1.0/(12.0 * RegHCTdur[Sex]));
+		StopPrEP = 1.0 - fast_exp(-1.0/(12.0 * PrEPdur[Sex]));
+		StopVM = 1.0 - fast_exp(-1.0/(12.0 * VMdur));
 	}
 	else{
 		StopRegHCT = 0.0;
@@ -2076,8 +2102,8 @@ void Adult::GetEndProfile()
 			ProbAcqT = RateAcq * (1.0 - pow(UntestedPropn, HIVeffectVCT))/
 				(1.0 - UntestedPropn);
 			ProbAcqU = RateAcq + (RateAcq - ProbAcqT) * NegPastHCT[ia]/NegNoHCT[ia];
-			ProbAcqT = 1.0 - exp(-ProbAcqT);
-			ProbAcqU = 1.0 - exp(-ProbAcqU);
+			ProbAcqT = 1.0 - fast_exp(-ProbAcqT);
+			ProbAcqU = 1.0 - fast_exp(-ProbAcqU);
 		}
 		else{
 			ProbAcqT = ProbHIVacq[ia][0];
@@ -2085,11 +2111,11 @@ void Adult::GetEndProfile()
 		}
 		NegNoHCT_E[ia] = NegNoHCT[ia];
 		if(VirginInd==0){
-			NegNoHCT_E[ia] *= (1.0 - ProbAcqU) * exp(-2.0/12.0);
-			NewHIVgroup[0] = NegNoHCT[ia] * ProbAcqU * exp(-2.0/12.0);
-			NegPastHCT_E[ia] = (NegPastHCT[ia] + NegNoHCT[ia] * (1.0 - exp(-
+			NegNoHCT_E[ia] *= (1.0 - ProbAcqU) * fast_exp(-2.0/12.0);
+			NewHIVgroup[0] = NegNoHCT[ia] * ProbAcqU * fast_exp(-2.0/12.0);
+			NegPastHCT_E[ia] = (NegPastHCT[ia] + NegNoHCT[ia] * (1.0 - fast_exp(-
 				2.0/12.0))) * (1.0 - ProbAcqT);
-			NewHIVgroup[1] = (NegPastHCT[ia] + NegNoHCT[ia] * (1.0 - exp(-
+			NewHIVgroup[1] = (NegPastHCT[ia] + NegNoHCT[ia] * (1.0 - fast_exp(-
 				2.0/12.0))) * ProbAcqT;
 			NewHIV[ia] = NewHIVgroup[0] + NewHIVgroup[1];
 			if(PrEPorVM==1 && Sex==0){
@@ -2144,91 +2170,91 @@ void Adult::GetEndProfile()
 		// Calculate transitions for HIV-positive untreated states
 		// (a) Acute infections
 		if(VirginInd==0){
-			PosNoHCT_E[ia][0] = PosNoHCT[ia][0] * exp(-MnthlyCD4trans[ia][0][Sex]) *
-				exp(-PosTesting[0]) + NewHIVgroup[0] * (1.0 - ProbExitAtEntry[ia][0][Sex]);
-			PosHCTpreHIV_E[ia][0] = PosHCTpreHIV[ia][0] * exp(-MnthlyCD4trans[ia][0][Sex]) +
-				PosNoHCT[ia][0] * exp(-MnthlyCD4trans[ia][0][Sex]) * (1.0 - exp(-
+			PosNoHCT_E[ia][0] = PosNoHCT[ia][0] * fast_exp(-MnthlyCD4trans[ia][0][Sex]) *
+				fast_exp(-PosTesting[0]) + NewHIVgroup[0] * (1.0 - ProbExitAtEntry[ia][0][Sex]);
+			PosHCTpreHIV_E[ia][0] = PosHCTpreHIV[ia][0] * fast_exp(-MnthlyCD4trans[ia][0][Sex]) +
+				PosNoHCT[ia][0] * fast_exp(-MnthlyCD4trans[ia][0][Sex]) * (1.0 - fast_exp(-
 				PosTesting[0])) + NewHIVgroup[1] * (1.0 - ProbExitAtEntry[ia][0][Sex]);
 			if(PrEPorVM==1){
-				PosDiagnosedPreART_E[ia][0] = PosDiagnosedPreART[ia][0] * exp(-
+				PosDiagnosedPreART_E[ia][0] = PosDiagnosedPreART[ia][0] * fast_exp(-
 					MnthlyCD4trans[ia][0][Sex]) + NewHIVgroup[2] * (1.0 -
 					ProbExitAtEntry[ia][0][Sex]);
 			}
 		}
 		// (b) Post-acute, previously untested
 		for(is=1; is<4; is++){
-			PosNoHCT_E[ia][is] = PosNoHCT[ia][is] * exp(-MnthlyCD4trans[ia][is][Sex]) *
-				exp(-PosTesting[is]);}
-		PosNoHCT_E[ia][4] = PosNoHCT[ia][4] * exp(-PosTesting[4]);
+			PosNoHCT_E[ia][is] = PosNoHCT[ia][is] * fast_exp(-MnthlyCD4trans[ia][is][Sex]) *
+				fast_exp(-PosTesting[is]);}
+		PosNoHCT_E[ia][4] = PosNoHCT[ia][4] * fast_exp(-PosTesting[4]);
 		if(ia<5){
-			PosNoHCT_E[ia][4] *= exp(-PaedARTinitiation);}
+			PosNoHCT_E[ia][4] *= fast_exp(-PaedARTinitiation);}
 		for(is=3; is<5; is++){
-			PosNoHCT_E[ia][is] *= exp(-MnthlyAIDSmort[ia][is-3][Sex]);}
+			PosNoHCT_E[ia][is] *= fast_exp(-MnthlyAIDSmort[ia][is-3][Sex]);}
 		for(is=1; is<4; is++){
-			PosNoHCT_E[ia][is] += PosNoHCT[ia][is-1] * (1.0 - exp(-MnthlyCD4trans[ia][is-1][Sex])) *
-				(1.0 - ProbExitAtEntry[ia][is][Sex]) * exp(-PosTesting[is-1]);}
-		PosNoHCT_E[ia][4] += PosNoHCT[ia][3] * exp(-PosTesting[3] - MnthlyAIDSmort[ia][0][Sex]) *
-			(1.0 - exp(-MnthlyCD4trans[ia][3][Sex])) * (1.0 - ProbExitAtEntry[ia][4][Sex]);
+			PosNoHCT_E[ia][is] += PosNoHCT[ia][is-1] * (1.0 - fast_exp(-MnthlyCD4trans[ia][is-1][Sex])) *
+				(1.0 - ProbExitAtEntry[ia][is][Sex]) * fast_exp(-PosTesting[is-1]);}
+		PosNoHCT_E[ia][4] += PosNoHCT[ia][3] * fast_exp(-PosTesting[3] - MnthlyAIDSmort[ia][0][Sex]) *
+			(1.0 - fast_exp(-MnthlyCD4trans[ia][3][Sex])) * (1.0 - ProbExitAtEntry[ia][4][Sex]);
 		if(VirginInd==0){
 			PosNoHCT_E[ia][1] += NewHIVgroup[0] * ProbExitAtEntry[ia][0][Sex];}
 		for(is=2; is<4; is++){
-			PosNoHCT_E[ia][is] += PosNoHCT[ia][is-2] * (1.0 - exp(-MnthlyCD4trans[ia][is-2][Sex])) *
-				ProbExitAtEntry[ia][is-1][Sex] * exp(-PosTesting[is-2]);}
-		PosNoHCT_E[ia][4] += PosNoHCT[ia][2] * (1.0 - exp(-MnthlyCD4trans[ia][2][Sex])) *
-			ProbExitAtEntry[ia][3][Sex] * Fraction200 * exp(-PosTesting[2]);
+			PosNoHCT_E[ia][is] += PosNoHCT[ia][is-2] * (1.0 - fast_exp(-MnthlyCD4trans[ia][is-2][Sex])) *
+				ProbExitAtEntry[ia][is-1][Sex] * fast_exp(-PosTesting[is-2]);}
+		PosNoHCT_E[ia][4] += PosNoHCT[ia][2] * (1.0 - fast_exp(-MnthlyCD4trans[ia][2][Sex])) *
+			ProbExitAtEntry[ia][3][Sex] * Fraction200 * fast_exp(-PosTesting[2]);
 		// (c) Post-acute, last tested HIV-negative
 		for(is=1; is<4; is++){
-			PosHCTpreHIV_E[ia][is] = PosHCTpreHIV[ia][is] * exp(-MnthlyCD4trans[ia][is][Sex]) *
-				exp(-PosTesting[is+5]);}
-		PosHCTpreHIV_E[ia][4] = PosHCTpreHIV[ia][4] * exp(-PosTesting[9]);
+			PosHCTpreHIV_E[ia][is] = PosHCTpreHIV[ia][is] * fast_exp(-MnthlyCD4trans[ia][is][Sex]) *
+				fast_exp(-PosTesting[is+5]);}
+		PosHCTpreHIV_E[ia][4] = PosHCTpreHIV[ia][4] * fast_exp(-PosTesting[9]);
 		if(ia<5){
-			PosHCTpreHIV_E[ia][4] *= exp(-PaedARTinitiation);}
+			PosHCTpreHIV_E[ia][4] *= fast_exp(-PaedARTinitiation);}
 		for(is=3; is<5; is++){
-			PosHCTpreHIV_E[ia][is] *= exp(-MnthlyAIDSmort[ia][is-3][Sex]);}
-		PosHCTpreHIV_E[ia][1] += PosHCTpreHIV[ia][0] * (1.0 - exp(-MnthlyCD4trans[ia][0][Sex])) *
+			PosHCTpreHIV_E[ia][is] *= fast_exp(-MnthlyAIDSmort[ia][is-3][Sex]);}
+		PosHCTpreHIV_E[ia][1] += PosHCTpreHIV[ia][0] * (1.0 - fast_exp(-MnthlyCD4trans[ia][0][Sex])) *
 			(1.0 - ProbExitAtEntry[ia][1][Sex]);
 		for(is=2; is<4; is++){
-			PosHCTpreHIV_E[ia][is] += PosHCTpreHIV[ia][is-1] * (1.0 - exp(-MnthlyCD4trans[ia][is-1][Sex])) *
-				(1.0 - ProbExitAtEntry[ia][is][Sex]) * exp(-PosTesting[is+4]);}
-		PosHCTpreHIV_E[ia][4] += PosHCTpreHIV[ia][3] * exp(-PosTesting[8] - MnthlyAIDSmort[ia][0][Sex]) *
-			(1.0 - exp(-MnthlyCD4trans[ia][3][Sex])) * (1.0 - ProbExitAtEntry[ia][4][Sex]);
+			PosHCTpreHIV_E[ia][is] += PosHCTpreHIV[ia][is-1] * (1.0 - fast_exp(-MnthlyCD4trans[ia][is-1][Sex])) *
+				(1.0 - ProbExitAtEntry[ia][is][Sex]) * fast_exp(-PosTesting[is+4]);}
+		PosHCTpreHIV_E[ia][4] += PosHCTpreHIV[ia][3] * fast_exp(-PosTesting[8] - MnthlyAIDSmort[ia][0][Sex]) *
+			(1.0 - fast_exp(-MnthlyCD4trans[ia][3][Sex])) * (1.0 - ProbExitAtEntry[ia][4][Sex]);
 		if(VirginInd==0){
 			PosHCTpreHIV_E[ia][1] += NewHIVgroup[1] * ProbExitAtEntry[ia][0][Sex];}
-		PosHCTpreHIV_E[ia][2] += PosHCTpreHIV[ia][0] * (1.0 - exp(-MnthlyCD4trans[ia][0][Sex])) *
+		PosHCTpreHIV_E[ia][2] += PosHCTpreHIV[ia][0] * (1.0 - fast_exp(-MnthlyCD4trans[ia][0][Sex])) *
 			ProbExitAtEntry[ia][1][Sex];
-		PosHCTpreHIV_E[ia][3] += PosHCTpreHIV[ia][1] * (1.0 - exp(-MnthlyCD4trans[ia][1][Sex])) *
-			ProbExitAtEntry[ia][2][Sex] * exp(-PosTesting[6]);
-		PosHCTpreHIV_E[ia][4] += PosHCTpreHIV[ia][2] * (1.0 - exp(-MnthlyCD4trans[ia][2][Sex])) *
-			ProbExitAtEntry[ia][3][Sex] * Fraction200 * exp(-PosTesting[7]);
-		Temp1 = PosNoHCT[ia][0] * (1.0 - exp(-MnthlyCD4trans[ia][0][Sex])) * (1.0 - exp(-PosTesting[0]));
+		PosHCTpreHIV_E[ia][3] += PosHCTpreHIV[ia][1] * (1.0 - fast_exp(-MnthlyCD4trans[ia][1][Sex])) *
+			ProbExitAtEntry[ia][2][Sex] * fast_exp(-PosTesting[6]);
+		PosHCTpreHIV_E[ia][4] += PosHCTpreHIV[ia][2] * (1.0 - fast_exp(-MnthlyCD4trans[ia][2][Sex])) *
+			ProbExitAtEntry[ia][3][Sex] * Fraction200 * fast_exp(-PosTesting[7]);
+		Temp1 = PosNoHCT[ia][0] * (1.0 - fast_exp(-MnthlyCD4trans[ia][0][Sex])) * (1.0 - fast_exp(-PosTesting[0]));
 		PosHCTpreHIV_E[ia][1] += Temp1 * (1.0 - ProbExitAtEntry[ia][1][Sex]);
 		PosHCTpreHIV_E[ia][2] += Temp1 * ProbExitAtEntry[ia][1][Sex];
 		// (d) Get numbers recently diagnosed
 		if(VirginInd==0){
 			for(is=0; is<2; is++){
-				NewDiag[is][0] = PosNoHCT[ia][is+1] * (1.0 - exp(-2.0/12.0)) *
+				NewDiag[is][0] = PosNoHCT[ia][is+1] * (1.0 - fast_exp(-2.0/12.0)) *
 					(1.0 - ImmART_CSW);
-				NewDiag[is][1] = PosHCTpreHIV[ia][is+1] * (1.0 - exp(-2.0/12.0)) *
+				NewDiag[is][1] = PosHCTpreHIV[ia][is+1] * (1.0 - fast_exp(-2.0/12.0)) *
 					(1.0 - ImmART_CSW);
 			}
 			for(is=2; is<4; is++){
-				NewDiag[is][0] = PosNoHCT[ia][is+1] * (1.0 - exp(-2.0/12.0 +
+				NewDiag[is][0] = PosNoHCT[ia][is+1] * (1.0 - fast_exp(-2.0/12.0 +
 					(2.0/12.0)*ImmART_CSW));
-				NewDiag[is][1] = PosHCTpreHIV[ia][is+1] * (1.0 - exp(-2.0/12.0 +
+				NewDiag[is][1] = PosHCTpreHIV[ia][is+1] * (1.0 - fast_exp(-2.0/12.0 +
 					(2.0/12.0)*ImmART_CSW));
 			}
 		}
 		else{
 			for(is=0; is<2; is++){
-				NewDiag[is][0] = PosNoHCT[ia][is+1] * (1.0 - exp(-TestingRateV[ia][is+1][Sex])) *
+				NewDiag[is][0] = PosNoHCT[ia][is+1] * (1.0 - fast_exp(-TestingRateV[ia][is+1][Sex])) *
 					(1.0 - HCTtoART_V[ia][is+1][Sex]/TestingRateV[ia][is+1][Sex]);
-				NewDiag[is][1] = PosHCTpreHIV[ia][is+1] * (1.0 - exp(-TestingRateV[ia][is+3][Sex])) *
+				NewDiag[is][1] = PosHCTpreHIV[ia][is+1] * (1.0 - fast_exp(-TestingRateV[ia][is+3][Sex])) *
 					(1.0 - HCTtoART_V[ia][is+1][Sex]/TestingRateV[ia][is+3][Sex]);
 			}
 			for(is=2; is<4; is++){
-				NewDiag[is][0] = PosNoHCT[ia][is+1] * (1.0 - exp(-TestingRateV[ia][is+1][Sex] +
+				NewDiag[is][0] = PosNoHCT[ia][is+1] * (1.0 - fast_exp(-TestingRateV[ia][is+1][Sex] +
 					HCTtoART_V[ia][is+1][Sex]));
-				NewDiag[is][1] = PosHCTpreHIV[ia][is+1] * (1.0 - exp(-TestingRateV[ia][is+1][Sex] +
+				NewDiag[is][1] = PosHCTpreHIV[ia][is+1] * (1.0 - fast_exp(-TestingRateV[ia][is+1][Sex] +
 					HCTtoART_V[ia][is+1][Sex]));
 			}
 		}
@@ -2236,24 +2262,24 @@ void Adult::GetEndProfile()
 		// (e) Post-acute, previously diagnosed HIV-positive
 		// (e1) Firstly the people who were previously diagnosed in the relevant CD4 state
 		for(is=1; is<4; is++){
-			PosDiagnosedPreART_E[ia][is] = PosDiagnosedPreART[ia][is] * exp(-MnthlyCD4trans[ia][is][Sex]);
+			PosDiagnosedPreART_E[ia][is] = PosDiagnosedPreART[ia][is] * fast_exp(-MnthlyCD4trans[ia][is][Sex]);
 			if(ia>=5){
 				if(CurrYear==2015 && CurrMonth==0 && is<=ImmARTstage){
-					PosDiagnosedPreART_E[ia][is] *= (1.0 - ImmART_CSW) * exp(-HCTtoART_SE[ia][10+is][Sex]);}
+					PosDiagnosedPreART_E[ia][is] *= (1.0 - ImmART_CSW) * fast_exp(-HCTtoART_SE[ia][10+is][Sex]);}
 				else{
-					PosDiagnosedPreART_E[ia][is] *= exp(-ARTinitByStage[is][Sex] - HCTtoART_SE[ia][10+is][Sex]);}
+					PosDiagnosedPreART_E[ia][is] *= fast_exp(-ARTinitByStage[is][Sex] - HCTtoART_SE[ia][10+is][Sex]);}
 			}
 		}
 		PosDiagnosedPreART_E[ia][4] = PosDiagnosedPreART[ia][4];
 		if(ia<5){
-			PosDiagnosedPreART_E[ia][4] *= exp(-PaedARTinitiation);}
+			PosDiagnosedPreART_E[ia][4] *= fast_exp(-PaedARTinitiation);}
 		else{
-			PosDiagnosedPreART_E[ia][4] *= exp(-ARTinitByStage[4][Sex] - HCTtoART_SE[ia][10+is][Sex]);}
+			PosDiagnosedPreART_E[ia][4] *= fast_exp(-ARTinitByStage[4][Sex] - HCTtoART_SE[ia][10+is][Sex]);}
 		for(is=3; is<5; is++){
-			PosDiagnosedPreART_E[ia][is] *= exp(-MnthlyAIDSmort[ia][is-3][Sex]);}
+			PosDiagnosedPreART_E[ia][is] *= fast_exp(-MnthlyAIDSmort[ia][is-3][Sex]);}
 		// (e2) Add number previously diagnosed from previous CD4 state
 		for(is=1; is<5; is++){
-			Temp1 = PosDiagnosedPreART[ia][is-1] * (1.0 - exp(-MnthlyCD4trans[ia][is-1][Sex])) *
+			Temp1 = PosDiagnosedPreART[ia][is-1] * (1.0 - fast_exp(-MnthlyCD4trans[ia][is-1][Sex])) *
 				(1.0 - ProbExitAtEntry[ia][is][Sex]);
 			if(is==1){
 				Temp2 = Temp1 * (1.0 - ImmART_CSW);
@@ -2262,17 +2288,17 @@ void Adult::GetEndProfile()
 			}
 			if(ia>=5 && is>1){
 				if(CurrYear==2015 && CurrMonth==0 && is<=ImmARTstage){
-					Temp1 *= (1.0 - ImmART_CSW) * exp(-HCTtoART_SE[ia][9+is][Sex]);}
+					Temp1 *= (1.0 - ImmART_CSW) * fast_exp(-HCTtoART_SE[ia][9+is][Sex]);}
 				else{
-					Temp1 *= exp(-ARTinitByStage[is-1][Sex] - HCTtoART_SE[ia][9+is][Sex]);}
+					Temp1 *= fast_exp(-ARTinitByStage[is-1][Sex] - HCTtoART_SE[ia][9+is][Sex]);}
 			}
 			if(is==4){
-				Temp1 *= exp(-MnthlyAIDSmort[ia][0][Sex]);}
+				Temp1 *= fast_exp(-MnthlyAIDSmort[ia][0][Sex]);}
 			PosDiagnosedPreART_E[ia][is] += Temp1;
 		}
 		// (e3) Add number previously diagnosed from 2 states prior
 		for(is=2; is<5; is++){
-			Temp1 = PosDiagnosedPreART[ia][is-2] * (1.0 - exp(-MnthlyCD4trans[ia][is-2][Sex])) *
+			Temp1 = PosDiagnosedPreART[ia][is-2] * (1.0 - fast_exp(-MnthlyCD4trans[ia][is-2][Sex])) *
 				ProbExitAtEntry[ia][is-1][Sex];
 			if(is==2){
 				Temp2 = Temp1 * (1.0 - ImmART_CSW);
@@ -2281,9 +2307,9 @@ void Adult::GetEndProfile()
 			}
 			if(ia>=5 && is>2){
 				if(CurrYear==2015 && CurrMonth==0){
-					Temp1 *= (1.0 - ImmART_CSW) * exp(-HCTtoART_SE[ia][8+is][Sex]);}
+					Temp1 *= (1.0 - ImmART_CSW) * fast_exp(-HCTtoART_SE[ia][8+is][Sex]);}
 				else{
-					Temp1 *= exp(-ARTinitByStage[is-2][Sex] - HCTtoART_SE[ia][8+is][Sex]);}
+					Temp1 *= fast_exp(-ARTinitByStage[is-2][Sex] - HCTtoART_SE[ia][8+is][Sex]);}
 			}
 			if(is==4){
 				Temp1 *= Fraction200;}
@@ -2292,80 +2318,80 @@ void Adult::GetEndProfile()
 		// (e4) Add new HIV diagnoses in the relevant CD4 state
 		for(is=1; is<3; is++){
 			PosDiagnosedPreART_E[ia][is] += (NewDiag[is-1][0] + NewDiag[is-1][1]) *
-				exp(-MnthlyCD4trans[ia][is][Sex]);
+				fast_exp(-MnthlyCD4trans[ia][is][Sex]);
 		}
-		Temp1 = exp(-MnthlyCD4trans[ia][3][Sex] - MnthlyAIDSmort[ia][0][Sex]);
+		Temp1 = fast_exp(-MnthlyCD4trans[ia][3][Sex] - MnthlyAIDSmort[ia][0][Sex]);
 		if(VirginInd==0){
-			PosDiagnosedPreART_E[ia][3] += (NewDiag[2][0] * exp(-(2.0/12.0)*ImmART_CSW) +
-				NewDiag[2][1] * exp(-(2.0/12.0)*ImmART_CSW)) * Temp1;}
+			PosDiagnosedPreART_E[ia][3] += (NewDiag[2][0] * fast_exp(-(2.0/12.0)*ImmART_CSW) +
+				NewDiag[2][1] * fast_exp(-(2.0/12.0)*ImmART_CSW)) * Temp1;}
 		else{
 			PosDiagnosedPreART_E[ia][3] += (NewDiag[2][0] + NewDiag[2][1]) *
-				 exp(-HCTtoART_V[ia][3][Sex]) * Temp1;}
-		Temp1 = exp(-MnthlyAIDSmort[ia][1][Sex]);
+				 fast_exp(-HCTtoART_V[ia][3][Sex]) * Temp1;}
+		Temp1 = fast_exp(-MnthlyAIDSmort[ia][1][Sex]);
 		if(VirginInd==0 && ia>=5){
-			PosDiagnosedPreART_E[ia][4] += (NewDiag[3][0] * exp(-(2.0/12.0)*ImmART_CSW) +
-				NewDiag[3][1] * exp(-(2.0/12.0)*ImmART_CSW)) * Temp1;}
+			PosDiagnosedPreART_E[ia][4] += (NewDiag[3][0] * fast_exp(-(2.0/12.0)*ImmART_CSW) +
+				NewDiag[3][1] * fast_exp(-(2.0/12.0)*ImmART_CSW)) * Temp1;}
 		else if(VirginInd==1 && ia>=5){
 			PosDiagnosedPreART_E[ia][4] += (NewDiag[3][0] + NewDiag[3][1]) *
-				exp(-HCTtoART_V[ia][4][Sex]) * Temp1;}
+				fast_exp(-HCTtoART_V[ia][4][Sex]) * Temp1;}
 		else{
 			PosDiagnosedPreART_E[ia][4] += (NewDiag[3][0] + NewDiag[3][1]) *
-				exp(-PaedARTinitiation) * Temp1;}
+				fast_exp(-PaedARTinitiation) * Temp1;}
 		// (e5) Add new HIV diagnoses from the previous CD4 state
 		PosDiagnosedPreART_E[ia][1] += NewDiagAcute * (1.0 - ImmART_CSW);
 		NewARTacute += NewDiagAcute * ImmART_CSW;
 		for(is=2; is<4; is++){
 			PosDiagnosedPreART_E[ia][is] += (NewDiag[is-2][0] + NewDiag[is-2][1]) * (1.0 -
-				exp(-MnthlyCD4trans[ia][is-1][Sex])) * (1.0 - ProbExitAtEntry[ia][is][Sex]);
+				fast_exp(-MnthlyCD4trans[ia][is-1][Sex])) * (1.0 - ProbExitAtEntry[ia][is][Sex]);
 		}
-		Temp1 = (1.0 - exp(-MnthlyCD4trans[ia][3][Sex])) * exp(-MnthlyAIDSmort[ia][0][Sex]) *
+		Temp1 = (1.0 - fast_exp(-MnthlyCD4trans[ia][3][Sex])) * fast_exp(-MnthlyAIDSmort[ia][0][Sex]) *
 			(1.0 - ProbExitAtEntry[ia][4][Sex]);
 		if(VirginInd==0){
-			PosDiagnosedPreART_E[ia][4] += (NewDiag[2][0] * exp(-(2.0/12.0)*ImmART_CSW) +
-				NewDiag[2][1] * exp(-(2.0/12.0)*ImmART_CSW)) * Temp1;}
+			PosDiagnosedPreART_E[ia][4] += (NewDiag[2][0] * fast_exp(-(2.0/12.0)*ImmART_CSW) +
+				NewDiag[2][1] * fast_exp(-(2.0/12.0)*ImmART_CSW)) * Temp1;}
 		else{
 			PosDiagnosedPreART_E[ia][4] += (NewDiag[2][0] + NewDiag[2][1]) *
-				 exp(-HCTtoART_V[ia][3][Sex]) * Temp1;}
+				 fast_exp(-HCTtoART_V[ia][3][Sex]) * Temp1;}
 		// (e6) Add new HIV diagnoses from 2 states prior
 		PosDiagnosedPreART_E[ia][3] += (NewDiag[0][0] + NewDiag[0][1]) * (1.0 -
-			exp(-MnthlyCD4trans[ia][1][Sex])) * ProbExitAtEntry[ia][2][Sex];
+			fast_exp(-MnthlyCD4trans[ia][1][Sex])) * ProbExitAtEntry[ia][2][Sex];
 		PosDiagnosedPreART_E[ia][4] += (NewDiag[1][0] + NewDiag[1][1]) * (1.0 -
-			exp(-MnthlyCD4trans[ia][2][Sex])) * ProbExitAtEntry[ia][3][Sex] *
+			fast_exp(-MnthlyCD4trans[ia][2][Sex])) * ProbExitAtEntry[ia][3][Sex] *
 			Fraction200;
 		// (f) Number starting ART
 		for(is=0; is<2; is++){
-			StartingART[ia][is] = PosNoHCT[ia][is+1] * (1.0 - exp(-PosTesting[is+1])) *
+			StartingART[ia][is] = PosNoHCT[ia][is+1] * (1.0 - fast_exp(-PosTesting[is+1])) *
 				(TestingToART[is+1]/PosTesting[is+1]) + PosHCTpreHIV[ia][is+1] *
-				(1.0 - exp(-PosTesting[is+6])) * (TestingToART[is+6]/PosTesting[is+6]);
+				(1.0 - fast_exp(-PosTesting[is+6])) * (TestingToART[is+6]/PosTesting[is+6]);
 			if(ia>=5){
 				if(CurrYear==2015 && CurrMonth==0 && is<ImmARTstage){
 					StartingART[ia][is] += PosDiagnosedPreART[ia][is+1] * (1.0 - (1.0 -
-						ImmART_CSW) * exp(-HCTtoART_SE[ia][11+is][Sex]));}
+						ImmART_CSW) * fast_exp(-HCTtoART_SE[ia][11+is][Sex]));}
 				else{
-					StartingART[ia][is] += PosDiagnosedPreART[ia][is+1] * (1.0 - exp(-
+					StartingART[ia][is] += PosDiagnosedPreART[ia][is+1] * (1.0 - fast_exp(-
 						ARTinitByStage[is+1][Sex] - HCTtoART_SE[ia][11+is][Sex]));}
 			}
 		}
 		StartingART[ia][0] += NewARTacute;
 		for(is=2; is<4; is++){
-			StartingART[ia][is] = PosNoHCT[ia][is+1] * (1.0 - exp(-TestingToART[is+1] -
+			StartingART[ia][is] = PosNoHCT[ia][is+1] * (1.0 - fast_exp(-TestingToART[is+1] -
 				MnthlyAIDSmort[ia][is-2][Sex])) * TestingToART[is+1]/(TestingToART[is+1] +
-				MnthlyAIDSmort[ia][is-2][Sex]) + PosHCTpreHIV[ia][is+1] * (1.0 - exp(-
+				MnthlyAIDSmort[ia][is-2][Sex]) + PosHCTpreHIV[ia][is+1] * (1.0 - fast_exp(-
 				TestingToART[is+6] - MnthlyAIDSmort[ia][is-2][Sex])) * TestingToART[is+6]/
 				(TestingToART[is+6] + MnthlyAIDSmort[ia][is-2][Sex]);
 			if(ia>=5){
 				if(CurrYear==2015 && CurrMonth==0 && is<ImmARTstage){
 				StartingART[ia][is] += PosDiagnosedPreART[ia][is+1] * (1.0 - (1.0 - ImmART_CSW) *
-					exp(-HCTtoART_SE[ia][11+is][Sex])) * exp(-MnthlyAIDSmort[ia][is-2][Sex]);}
+					fast_exp(-HCTtoART_SE[ia][11+is][Sex])) * fast_exp(-MnthlyAIDSmort[ia][is-2][Sex]);}
 				else{
-				StartingART[ia][is] += PosDiagnosedPreART[ia][is+1] * (1.0 - exp(-
+				StartingART[ia][is] += PosDiagnosedPreART[ia][is+1] * (1.0 - fast_exp(-
 					ARTinitByStage[is+1][Sex] - HCTtoART_SE[ia][11+is][Sex] - MnthlyAIDSmort[ia][is-2][Sex])) *
 					(ARTinitByStage[is+1][Sex] + HCTtoART_SE[ia][11+is][Sex])/(ARTinitByStage[is+1][Sex] +
 					HCTtoART_SE[ia][11+is][Sex] + MnthlyAIDSmort[ia][is-2][Sex]);}
 			}
 			if(ia<5 && is==3){
 				StartingART[ia][is] = (PosNoHCT[ia][is+1] + PosHCTpreHIV[ia][is+1] +
-					PosDiagnosedPreART[ia][is+1]) * (1.0 - exp(-PaedARTinitiation -
+					PosDiagnosedPreART[ia][is+1]) * (1.0 - fast_exp(-PaedARTinitiation -
 					MnthlyAIDSmort[ia][is-2][Sex])) * PaedARTinitiation/(PaedARTinitiation +
 					MnthlyAIDSmort[ia][is-2][Sex]);
 			}
@@ -2373,18 +2399,18 @@ void Adult::GetEndProfile()
 		// (g) Number who started ART prior to current month
 		if(Sex==0){
 			for(id=0; id<5; id++){
-				OnARTpre500_E[ia][id] = OnARTpre500[ia][id] * exp(-MortByARTdurM[ia][0][id]);
-				OnART500_E[ia][id] = OnART500[ia][id] * exp(-MortByARTdurM[ia][1][id]);
-				OnART350_E[ia][id] = OnART350[ia][id] * exp(-MortByARTdurM[ia][2][id]);
-				OnART200_E[ia][id] = OnART200[ia][id] * exp(-MortByARTdurM[ia][3][id]);
+				OnARTpre500_E[ia][id] = OnARTpre500[ia][id] * fast_exp(-MortByARTdurM[ia][0][id]);
+				OnART500_E[ia][id] = OnART500[ia][id] * fast_exp(-MortByARTdurM[ia][1][id]);
+				OnART350_E[ia][id] = OnART350[ia][id] * fast_exp(-MortByARTdurM[ia][2][id]);
+				OnART200_E[ia][id] = OnART200[ia][id] * fast_exp(-MortByARTdurM[ia][3][id]);
 			}
 		}
 		else{
 			for(id=0; id<5; id++){
-				OnARTpre500_E[ia][id] = OnARTpre500[ia][id] * exp(-MortByARTdurF[ia][0][id]);
-				OnART500_E[ia][id] = OnART500[ia][id] * exp(-MortByARTdurF[ia][1][id]);
-				OnART350_E[ia][id] = OnART350[ia][id] * exp(-MortByARTdurF[ia][2][id]);
-				OnART200_E[ia][id] = OnART200[ia][id] * exp(-MortByARTdurF[ia][3][id]);
+				OnARTpre500_E[ia][id] = OnARTpre500[ia][id] * fast_exp(-MortByARTdurF[ia][0][id]);
+				OnART500_E[ia][id] = OnART500[ia][id] * fast_exp(-MortByARTdurF[ia][1][id]);
+				OnART350_E[ia][id] = OnART350[ia][id] * fast_exp(-MortByARTdurF[ia][2][id]);
+				OnART200_E[ia][id] = OnART200[ia][id] * fast_exp(-MortByARTdurF[ia][3][id]);
 			}
 		}
 		// (h) Add number who started ART in current month
@@ -4871,17 +4897,17 @@ void SetInitialParameters()
 
 	// Set rates of transition out of the HIV states
 	for(im=0; im<132; im++){
-		ProgToNeedNoPMTCT[im] = 1.0 - exp(-ProgAdjNoPMTCT * ProvAdjPaedMort * (ProgToNeedLT/12.0 + ExcessProgToNeed *
+		ProgToNeedNoPMTCT[im] = 1.0 - fast_exp(-ProgAdjNoPMTCT * ProvAdjPaedMort * (ProgToNeedLT/12.0 + ExcessProgToNeed *
 			(pow(ExcessProgRedn, (im + 1.0)/12.0) - pow(ExcessProgRedn, im/12.0))/
 			log(ExcessProgRedn)));
-		ProgToNeedPMTCT[im] = 1.0 - exp(-ProvAdjPaedMort * (ProgToNeedLT/12.0 + ExcessProgToNeed * (pow(ExcessProgRedn,
+		ProgToNeedPMTCT[im] = 1.0 - fast_exp(-ProvAdjPaedMort * (ProgToNeedLT/12.0 + ExcessProgToNeed * (pow(ExcessProgRedn,
 			(im + 1.0)/12.0) - pow(ExcessProgRedn, im/12.0))/log(ExcessProgRedn)));
-		ProgToNeedPostnatal[im] = 1.0 - exp(-ProgAdjNoPMTCT * ProvAdjPaedMort * (ProgToNeedLT * RRprogressionPostnatal / 12.0 +
+		ProgToNeedPostnatal[im] = 1.0 - fast_exp(-ProgAdjNoPMTCT * ProvAdjPaedMort * (ProgToNeedLT * RRprogressionPostnatal / 12.0 +
 			ExcessProgToNeed * (pow(ExcessProgRedn * RRprogressionPostnatal, (im + 1.0) / 12.0) - pow(ExcessProgRedn *
 			RRprogressionPostnatal, im / 12.0)) / log(ExcessProgRedn * RRprogressionPostnatal)));
-		AIDSmortNoART[im] = 1.0 - exp(-ProvAdjPaedMort * (AIDSmortLT/12.0 + ExcessAIDSmort * (pow(ExcessMortRedn,
+		AIDSmortNoART[im] = 1.0 - fast_exp(-ProvAdjPaedMort * (AIDSmortLT/12.0 + ExcessAIDSmort * (pow(ExcessMortRedn,
 			(im + 1.0)/12.0) - pow(ExcessMortRedn, im/12.0))/log(ExcessMortRedn)));
-		AIDSmortEarlyART[im] = 1.0 - exp(-EarlyARTmort * pow(RRearlyARTmort, im/12.0) / 12.0);
+		AIDSmortEarlyART[im] = 1.0 - fast_exp(-EarlyARTmort * pow(RRearlyARTmort, im/12.0) / 12.0);
 	}
 	AIDSmortEarlyART[0] = 0.0;
 
@@ -5037,12 +5063,12 @@ void SetInitSexActivity()
 	Temp = pow((GammaMeanF - 10.0)/GammaSDF, 2.0);
 	Temp2 = (GammaMeanF - 10.0)/(GammaSDF * GammaSDF);
 	for(ia=0; ia<81; ia++){
-		PartnerAcqF[ia] = pow((ia + 0.5)/10.0, Temp - 1) * exp(-(ia - 9.5) * Temp2);}
+		PartnerAcqF[ia] = pow((ia + 0.5)/10.0, Temp - 1) * fast_exp(-(ia - 9.5) * Temp2);}
 
 	// Get male rates of visiting sex workers
 	for(ia=0; ia<81; ia++){
 		FSWcontactRate[ia] = FSWcontactAge21 * pow((ia + 0.5)/11.5,
-			FSWcontactAlpha - 1.0) * exp(-FSWcontactLambda * (ia - 11.0));
+			FSWcontactAlpha - 1.0) * fast_exp(-FSWcontactLambda * (ia - 11.0));
 	}
 
 	// Get female sex worker age dbn
@@ -5134,7 +5160,7 @@ double GetMarriedPropnAtStart(int Sex, int Age)
 		if (ia < MarriageMin[Sex] - 15){ PropnNeverMarried[ia] = 1.0; }
 		else{
 			PropnNeverMarried[ia] = 1.0 / (1.0 + pow((15.0 + ia - MarriageMin[Sex]) *
-				exp(-MarriageConstant[Sex] + MarriageTrend[Sex] * Age), 1.0 / MarriageShape[Sex]));
+				fast_exp(-MarriageConstant[Sex] + MarriageTrend[Sex] * Age), 1.0 / MarriageShape[Sex]));
 		}
 	}
 
@@ -5146,7 +5172,7 @@ double GetMarriedPropnAtStart(int Sex, int Age)
 			CurrentMarried[ia] = (1.0 - CurrentMarried[ia - 1]) * FirstMarriageRate;
 			iy = StartYear - 2004 + ia - Age; // Year of dissolution, relative to 2004
 			Dissolution = DivorceRate[ia-1][Sex] * DivorceAdj * pow(DivorceTrend, iy);
-			RemainMarried = exp(-Dissolution) * (1.0 - InitWidowhoodRate[ia-1][Sex]);
+			RemainMarried = fast_exp(-Dissolution) * (1.0 - InitWidowhoodRate[ia-1][Sex]);
 			// Adjust for rapid remarriage in those who are divorced/widowed
 			RemainMarried = RemainMarried + (1.0 - RemainMarried) * ORremarriage[Sex] *
 				FirstMarriageRate / (ORremarriage[Sex] * FirstMarriageRate + 1.0 - FirstMarriageRate);
@@ -5165,7 +5191,7 @@ void SetCD4byARTdur()
 
 	for (id = 0; id < 6; id++){
 		AveCD4byARTdur[0][id] = InitAveCD4byARTdur[id] * (RatioMaxToMinCD4[id] + (1.0 -
-			RatioMaxToMinCD4[id]) * exp(-RednLogMort[0] * (AveARTstartU200[0] + AveARTstartU200[1]) / 2.0));
+			RatioMaxToMinCD4[id]) * fast_exp(-RednLogMort[0] * (AveARTstartU200[0] + AveARTstartU200[1]) / 2.0));
 	}
 
 	// Calculate AveCD4nonIntDur and CoV_CD4nonIntDur
@@ -5248,15 +5274,15 @@ void CalcInterruptions()
 	for (ig = 0; ig < 2; ig++){
 		ARTresumptionRate[ig] += CurrARTinitiation[ig] * 12.0;
 		for (id = 0; id < 6; id++){
-			OnARTbyIntDur[id][ig] = (CurrInterruption[ig] * exp(-(CurrInterruption[ig] +
+			OnARTbyIntDur[id][ig] = (CurrInterruption[ig] * fast_exp(-(CurrInterruption[ig] +
 				ARTresumptionRate[ig]) * id) + ARTresumptionRate[ig]) /
 				(CurrInterruption[ig] + ARTresumptionRate[ig]);
 		}
-		OnARThalfIntDur[0][ig] = (CurrInterruption[ig] * exp(-(CurrInterruption[ig] +
+		OnARThalfIntDur[0][ig] = (CurrInterruption[ig] * fast_exp(-(CurrInterruption[ig] +
 			ARTresumptionRate[ig]) * 0.25) + ARTresumptionRate[ig]) /
 			(CurrInterruption[ig] + ARTresumptionRate[ig]);
 		for (id = 1; id < 6; id++){
-			OnARThalfIntDur[id][ig] = (CurrInterruption[ig] * exp(-(CurrInterruption[ig] +
+			OnARThalfIntDur[id][ig] = (CurrInterruption[ig] * fast_exp(-(CurrInterruption[ig] +
 				ARTresumptionRate[ig]) * (id - 0.5)) + ARTresumptionRate[ig]) /
 				(CurrInterruption[ig] + ARTresumptionRate[ig]);
 		}
@@ -5265,7 +5291,7 @@ void CalcInterruptions()
 	// ART interruptions in children
 	CurrInterruptionPaed = ARTinterruptionPaed * RR_ARTinterruption[CurrYear - StartYear];
 	for (id = 0; id < 5; id++){
-		OnARThalfIntDurP[id] = (CurrInterruptionPaed * exp(-(CurrInterruptionPaed + ARTresumptionPaed) * (0.5 + id)) +
+		OnARThalfIntDurP[id] = (CurrInterruptionPaed * fast_exp(-(CurrInterruptionPaed + ARTresumptionPaed) * (0.5 + id)) +
 			ARTresumptionPaed) / (CurrInterruptionPaed + ARTresumptionPaed);
 	}
 
@@ -5494,15 +5520,15 @@ void SetProgression(int setting)
 		MnthlyAIDSmort[ia][0][0] = pow(RRper10yr, (ia - 20.0) / 10.0) * CD4mort[0] / 12.0;
 		MnthlyAIDSmort[ia][0][1] = MnthlyAIDSmort[ia][0][0] * RRuntreatedMortF;
 		for(is=0; is<3; is++){
-			ProbExitAtEntry[ia][is][0] = 1.0 - (1.0 - exp(-MnthlyCD4trans[ia][is][0]))/
+			ProbExitAtEntry[ia][is][0] = 1.0 - (1.0 - fast_exp(-MnthlyCD4trans[ia][is][0]))/
 				MnthlyCD4trans[ia][is][0];
-			ProbExitAtEntry[ia][is][1] = 1.0 - (1.0 - exp(-MnthlyCD4trans[ia][is][1]))/
+			ProbExitAtEntry[ia][is][1] = 1.0 - (1.0 - fast_exp(-MnthlyCD4trans[ia][is][1]))/
 				MnthlyCD4trans[ia][is][1];
 		}
-		ProbExitAtEntry[ia][3][0] = 1.0 - (1.0 - exp(-MnthlyCD4trans[ia][3][0] -
+		ProbExitAtEntry[ia][3][0] = 1.0 - (1.0 - fast_exp(-MnthlyCD4trans[ia][3][0] -
 			MnthlyAIDSmort[ia][0][0]))/(MnthlyCD4trans[ia][3][0] +
 			MnthlyAIDSmort[ia][0][0]);
-		ProbExitAtEntry[ia][3][1] = 1.0 - (1.0 - exp(-MnthlyCD4trans[ia][3][1] -
+		ProbExitAtEntry[ia][3][1] = 1.0 - (1.0 - fast_exp(-MnthlyCD4trans[ia][3][1] -
 			MnthlyAIDSmort[ia][0][1]))/(MnthlyCD4trans[ia][3][1] +
 			MnthlyAIDSmort[ia][0][1]);
 	}
@@ -5996,12 +6022,12 @@ void UpdateFSWdemand()
 		NegContacts = 0.0;
 		for(ia=0; ia<81; ia++){
 			NegContacts += (MHU_ST.NegNoHCT[ia] + MHU_ST.NegPastHCT[ia] +
-				MHC_ST.NegNoHCT[ia] + MHC_ST.NegPastHCT[ia]) * (1.0 - exp(-FSWcontactRate[ia])) +
+				MHC_ST.NegNoHCT[ia] + MHC_ST.NegPastHCT[ia]) * (1.0 - fast_exp(-FSWcontactRate[ia])) +
 				(MHU_LTH.NegNoHCT[ia] + MHU_LTH.NegPastHCT[ia] +
 				MHC_LTH.NegNoHCT[ia] + MHC_LTH.NegPastHCT[ia] +
 				MHU_LTL.NegNoHCT[ia] + MHU_LTL.NegPastHCT[ia] +
 				MHC_LTL.NegNoHCT[ia] + MHC_LTL.NegPastHCT[ia]) *
-				(1.0 - exp(-FSWcontactMarried * FSWcontactRate[ia]));
+				(1.0 - fast_exp(-FSWcontactMarried * FSWcontactRate[ia]));
 		}
 		NegClients.out[CurrSim-1][CurrYear-1985] = NegContacts;
 	}
@@ -6963,41 +6989,41 @@ void UpdatePrEPandVM()
 		Temp = RegHCTrates[ia][0];
 		if (Temp == 0.0){
 			for (ii = 0; ii < 4; ii++){
-				JoinPrEP[ia][ii] = 1.0 - exp(-PrEPrates[ia][ii]);
+				JoinPrEP[ia][ii] = 1.0 - fast_exp(-PrEPrates[ia][ii]);
 			}
 			JoinRegHCT[ia][0] = 0.0;
 		}
 		else{
 			for (ii = 0; ii < 4; ii++){
-				JoinPrEP[ia][ii] = (1.0 - exp(-PrEPrates[ia][ii])) * exp(-Temp);
+				JoinPrEP[ia][ii] = (1.0 - fast_exp(-PrEPrates[ia][ii])) * fast_exp(-Temp);
 			}
-			JoinRegHCT[ia][0] = (1.0 - exp(-Temp));
+			JoinRegHCT[ia][0] = (1.0 - fast_exp(-Temp));
 		}
 		// Female probabilities (excluding sex workers)
 		Temp = VMrates[ia][1] + RegHCTrates[ia][2];
 		if (Temp == 0.0){
-			JoinPrEP[ia][5] = 1.0 - exp(-PrEPrates[ia][5]);
-			JoinPrEP[ia][6] = 1.0 - exp(-PrEPrates[ia][6]);
+			JoinPrEP[ia][5] = 1.0 - fast_exp(-PrEPrates[ia][5]);
+			JoinPrEP[ia][6] = 1.0 - fast_exp(-PrEPrates[ia][6]);
 			JoinVM[ia][2] = 0.0;
 			JoinRegHCT[ia][2] = 0.0;
 		}
 		else{
-			JoinPrEP[ia][5] = (1.0 - exp(-PrEPrates[ia][5])) * exp(-Temp);
-			JoinPrEP[ia][6] = (1.0 - exp(-PrEPrates[ia][6])) * exp(-Temp);
-			JoinVM[ia][2] = (1.0 - exp(-Temp)) * VMrates[ia][1] / Temp;
-			JoinRegHCT[ia][2] = (1.0 - exp(-Temp)) * RegHCTrates[ia][2] / Temp;
+			JoinPrEP[ia][5] = (1.0 - fast_exp(-PrEPrates[ia][5])) * fast_exp(-Temp);
+			JoinPrEP[ia][6] = (1.0 - fast_exp(-PrEPrates[ia][6])) * fast_exp(-Temp);
+			JoinVM[ia][2] = (1.0 - fast_exp(-Temp)) * VMrates[ia][1] / Temp;
+			JoinRegHCT[ia][2] = (1.0 - fast_exp(-Temp)) * RegHCTrates[ia][2] / Temp;
 		}
 		// Sex worker probabilities
 		Temp = VMrates[ia][0] + RegHCTrates[ia][1];
 		if (Temp == 0.0){
-			JoinPrEP[ia][4] = 1.0 - exp(-PrEPrates[ia][4]);
+			JoinPrEP[ia][4] = 1.0 - fast_exp(-PrEPrates[ia][4]);
 			JoinVM[ia][1] = 0.0;
 			JoinRegHCT[ia][1] = 0.0;
 		}
 		else{
-			JoinPrEP[ia][4] = (1.0 - exp(-PrEPrates[ia][4])) * exp(-Temp);
-			JoinVM[ia][1] = (1.0 - exp(-Temp)) * VMrates[ia][0] / Temp;
-			JoinRegHCT[ia][1] = (1.0 - exp(-Temp)) * RegHCTrates[ia][1] / Temp;
+			JoinPrEP[ia][4] = (1.0 - fast_exp(-PrEPrates[ia][4])) * fast_exp(-Temp);
+			JoinVM[ia][1] = (1.0 - fast_exp(-Temp)) * VMrates[ia][0] / Temp;
+			JoinRegHCT[ia][1] = (1.0 - fast_exp(-Temp)) * RegHCTrates[ia][1] / Temp;
 		}
 	}
 }
@@ -7060,8 +7086,8 @@ void UpdateTestingRates()
 	for(is=0; is<5; is++){
 		SymptomTesting[is] = OIincidence[is] * OIsTested[offset] * OItoTBtestingRatio/12.0;}
 	for(ia=0; ia<81; ia++){
-		Temp = BaseHCT * pow((ia + 10.0)/25.0, aParamM - 1.0) * exp((15.0 - ia)/bParamM) / 12.0;
-		TempF = BaseHCT * pow((ia + 10.0) / 25.0, aParamF - 1.0) * exp((15.0 - ia) / bParamF) / 12.0;
+		Temp = BaseHCT * pow((ia + 10.0)/25.0, aParamM - 1.0) * fast_exp((15.0 - ia)/bParamM) / 12.0;
+		TempF = BaseHCT * pow((ia + 10.0) / 25.0, aParamF - 1.0) * fast_exp((15.0 - ia) / bParamF) / 12.0;
 		TestingRateM[ia] = Temp * VCTmale;
 		TestingRateNPF[ia] = TempF;
 		if(ia>=5 && ia<40){
@@ -7205,14 +7231,14 @@ void UpdateTestingRates()
 		// MnthlyTestingPaed
 		if (ia <18){ MnthlyTestingPaed[ia][0] = 0.0; }
 		else if (ia == 18){ MnthlyTestingPaed[ia][0] = CurrTesting18mo[1]; }
-		else if (ia<60){ MnthlyTestingPaed[ia][0] = 1.0 - exp(-TestingRateNPF[5] * RRtestVirgin * RRtestAgePaed); }
-		else{ MnthlyTestingPaed[ia][0] = 1.0 - exp(-TestingRateNPF[5] * RRtestVirgin); }
-		if (ia < 60){ MnthlyTestingPaed[ia][1] = 1.0 - exp(-TestingRateNPF[5] * RRtestVirgin * RRtestPaedAdvanced * RRtestAgePaed);}
-		else{ MnthlyTestingPaed[ia][1] = 1.0 - exp(-TestingRateNPF[5] * RRtestVirgin * RRtestPaedAdvanced); }
+		else if (ia<60){ MnthlyTestingPaed[ia][0] = 1.0 - fast_exp(-TestingRateNPF[5] * RRtestVirgin * RRtestAgePaed); }
+		else{ MnthlyTestingPaed[ia][0] = 1.0 - fast_exp(-TestingRateNPF[5] * RRtestVirgin); }
+		if (ia < 60){ MnthlyTestingPaed[ia][1] = 1.0 - fast_exp(-TestingRateNPF[5] * RRtestVirgin * RRtestPaedAdvanced * RRtestAgePaed);}
+		else{ MnthlyTestingPaed[ia][1] = 1.0 - fast_exp(-TestingRateNPF[5] * RRtestVirgin * RRtestPaedAdvanced); }
 		if (ia == 18){ MnthlyTestingPaed[ia][1] = CurrTesting18mo[1]; }
 		if (ia == 1){
 			MnthlyTestingPaed[ia][0] = PCRuptake;
-			MnthlyTestingPaed[ia][1] = 1.0 - exp(-TestingRateNPF[5] * RRtestVirgin * RRtestPaedAdvanced * RRtestAgePaed) * (1.0 - PCRuptake);
+			MnthlyTestingPaed[ia][1] = 1.0 - fast_exp(-TestingRateNPF[5] * RRtestVirgin * RRtestPaedAdvanced * RRtestAgePaed) * (1.0 - PCRuptake);
 		}
 		// MnthlyPaedTestToART
 		for (is = 0; is < 3; is++){ // early disease
@@ -7262,8 +7288,8 @@ void UpdateTestingToART()
 			AdultLinkage[is][1] = AsymStart[1];
 		}
 		else{
-			AdultLinkage[is][0] = 1.0 - exp(-AsymStart[0] * RR_ARTinitiation[is + 1]);
-			AdultLinkage[is][1] = 1.0 - exp(-AsymStart[1] * RR_ARTinitiation[is + 1]);
+			AdultLinkage[is][0] = 1.0 - fast_exp(-AsymStart[0] * RR_ARTinitiation[is + 1]);
+			AdultLinkage[is][1] = 1.0 - fast_exp(-AsymStart[1] * RR_ARTinitiation[is + 1]);
 		}
 	}
 
@@ -7718,7 +7744,7 @@ void SetARTinitiation()
 					(CurrYear - InterpolationStart) / (UltimateYr - InterpolationStart);
 			}
 		}
-		PaedARTuptakeC = 1.0 - exp(-PaedARTinitiation * RR_ARTstart1stMo);
+		PaedARTuptakeC = 1.0 - fast_exp(-PaedARTinitiation * RR_ARTstart1stMo);
 		// Note that we're not applying ImmARTcorrectionP (which is now only used for linkage after EID).
 		// Also note PaedARTuptakeC is always a probability, unlike AsymStart, which is a rate.
 	}
@@ -8040,10 +8066,10 @@ void SetPaedARTinitiation()
 	for(im=0; im<132; im++){
 		MnthlyTestProb[0] = 0.0;
 		if (im == 18){ MnthlyTestProb[0] = CurrTesting18mo[1]; }
-		if (im > 18 && im<60){ MnthlyTestProb[0] = 1.0 - exp(-TestingRateNPF[5] * RRtestVirgin * RRtestAgePaed); }
-		if (im >= 60){ MnthlyTestProb[0] = 1.0 - exp(-TestingRateNPF[5] * RRtestVirgin); }
-		if (im < 60){ MnthlyTestProb[1] = 1.0 - exp(-TestingRateNPF[5] * RRtestVirgin * RRtestPaedAdvanced * RRtestAgePaed); }
-		else{ MnthlyTestProb[1] = 1.0 - exp(-TestingRateNPF[5] * RRtestVirgin * RRtestPaedAdvanced); }
+		if (im > 18 && im<60){ MnthlyTestProb[0] = 1.0 - fast_exp(-TestingRateNPF[5] * RRtestVirgin * RRtestAgePaed); }
+		if (im >= 60){ MnthlyTestProb[0] = 1.0 - fast_exp(-TestingRateNPF[5] * RRtestVirgin); }
+		if (im < 60){ MnthlyTestProb[1] = 1.0 - fast_exp(-TestingRateNPF[5] * RRtestVirgin * RRtestPaedAdvanced * RRtestAgePaed); }
+		else{ MnthlyTestProb[1] = 1.0 - fast_exp(-TestingRateNPF[5] * RRtestVirgin * RRtestPaedAdvanced); }
 		StartingARTnoBirthPCR[im][0] = MnthlyTestProb[1] * (MaleChild.ARTeligible[im] + FemChild.ARTeligible[im]) * PaedARTuptakeC *
 			pow(1.0 - AIDSmortNoART[im], MortAdjLate[0]); // New
 		if (im >= 18 && im<60){
@@ -8131,10 +8157,10 @@ void SetPaedARTinitiation2()
 	for (im = 0; im<132; im++){
 		MnthlyTestProb[0] = 0.0;
 		if (im == 18){ MnthlyTestProb[0] = CurrTesting18mo[1]; }
-		if (im > 18 && im<60){ MnthlyTestProb[0] = 1.0 - exp(-TestingRateNPF[5] * RRtestVirgin * RRtestAgePaed); }
-		if (im >= 60){ MnthlyTestProb[0] = 1.0 - exp(-TestingRateNPF[5] * RRtestVirgin); }
-		if (im < 60){ MnthlyTestProb[1] = 1.0 - exp(-TestingRateNPF[5] * RRtestVirgin * RRtestPaedAdvanced * RRtestAgePaed); }
-		else{ MnthlyTestProb[1] = 1.0 - exp(-TestingRateNPF[5] * RRtestVirgin * RRtestPaedAdvanced); }
+		if (im > 18 && im<60){ MnthlyTestProb[0] = 1.0 - fast_exp(-TestingRateNPF[5] * RRtestVirgin * RRtestAgePaed); }
+		if (im >= 60){ MnthlyTestProb[0] = 1.0 - fast_exp(-TestingRateNPF[5] * RRtestVirgin); }
+		if (im < 60){ MnthlyTestProb[1] = 1.0 - fast_exp(-TestingRateNPF[5] * RRtestVirgin * RRtestPaedAdvanced * RRtestAgePaed); }
+		else{ MnthlyTestProb[1] = 1.0 - fast_exp(-TestingRateNPF[5] * RRtestVirgin * RRtestPaedAdvanced); }
 		StartingARTnoBirthPCR[im][0] = MnthlyTestProb[1] * (MaleChild.ARTeligible[im] + FemChild.ARTeligible[im]) *
 			RR_ARTstart1stMo;
 		if (im >= 18 && im<60){
@@ -8215,7 +8241,7 @@ void UpdateFSW()
 	double NewFSW, LeaveFSW, Temp, Temp2, MnthlyExit;
 	double Retiring[81], BaseFSWentry[81], TempART[4];
 
-	MnthlyExit = 1.0 - exp(-1/(12.0*DurFSW));
+	MnthlyExit = 1.0 - fast_exp(-1/(12.0*DurFSW));
 	for(ia=0; ia<81; ia++){
 		// First calculate number of women retiring from sex work
 		Temp = FH_SW.NegNoHCT_E[ia] + FH_SW.NegPastHCT_E[ia] + FH_SW.RegHCT_E[ia] +
@@ -8646,8 +8672,8 @@ void UpdateMonthlyCum()
 		ANCincidence.out[CurrSim - 1][CurrYear - StartYear] = MatIncidence;
 		Temp3 = 0.0;
 		for (ia = 0; ia<35; ia++){
-			Temp3 += NewHIVbyAgeSex[ia + 5][1] * HIVnegSEfert[ia + 1] * ((1.0 - exp(-HCTtoART_SE[ia + 5][6][1] * 12.0)) /
-				(HCTtoART_SE[ia + 5][6][1] * 12.0) - exp(-HCTtoART_SE[ia + 5][6][1] * 12.0)) * 12.0 / (CurrMonth + 1.0);
+			Temp3 += NewHIVbyAgeSex[ia + 5][1] * HIVnegSEfert[ia + 1] * ((1.0 - fast_exp(-HCTtoART_SE[ia + 5][6][1] * 12.0)) /
+				(HCTtoART_SE[ia + 5][6][1] * 12.0) - fast_exp(-HCTtoART_SE[ia + 5][6][1] * 12.0)) * 12.0 / (CurrMonth + 1.0);
 		}
 		ANCincidenceAdj.out[CurrSim - 1][CurrYear - StartYear] = (Temp1 - Temp3) / Temp2;
 	}
@@ -10036,63 +10062,63 @@ void ResultsAtStartOfYr()
 		Temp2 = 0.0;
 		for (ia = 5; ia < 81; ia++){
 			Temp1 += TotalPop[ia + 10][0] + TotalPop[ia + 10][1];
-			Temp2 += SumGroupsM[ia][0] * (1.0 - exp(-TestingRateSE[ia][0][0]*12.0)) +
-				SumGroupsM[ia][1] * (1.0 - exp(-TestingRateSE[ia][1][0]*12.0));
-			Temp2 += SumGroupsF[ia][0] * (1.0 - exp(-TestingRateSE[ia][0][1]*12.0)) +
-				SumGroupsF[ia][1] * (1.0 - exp(-TestingRateSE[ia][1][1]*12.0));
+			Temp2 += SumGroupsM[ia][0] * (1.0 - fast_exp(-TestingRateSE[ia][0][0]*12.0)) +
+				SumGroupsM[ia][1] * (1.0 - fast_exp(-TestingRateSE[ia][1][0]*12.0));
+			Temp2 += SumGroupsF[ia][0] * (1.0 - fast_exp(-TestingRateSE[ia][0][1]*12.0)) +
+				SumGroupsF[ia][1] * (1.0 - fast_exp(-TestingRateSE[ia][1][1]*12.0));
 			if (PrEPorVM == 1){
 				Temp2 += SumGroupsM[ia][2] + SumGroupsM[ia][3];
 				Temp2 += SumGroupsF[ia][2] + SumGroupsF[ia][3] + SumGroupsF[ia][4];
 			}
 			for (is = 2; is<12; is++){
-				Temp2 += SumGroupsM[ia][is + 3] * (1.0 - exp(-TestingRateSE[ia][is][0]*12.0));
-				Temp2 += SumGroupsF[ia][is + 3] * (1.0 - exp(-TestingRateSE[ia][is][1]*12.0));
+				Temp2 += SumGroupsM[ia][is + 3] * (1.0 - fast_exp(-TestingRateSE[ia][is][0]*12.0));
+				Temp2 += SumGroupsF[ia][is + 3] * (1.0 - fast_exp(-TestingRateSE[ia][is][1]*12.0));
 			}
 			for (is = 15; is < 20; is++){
-				Temp2 += SumGroupsM[ia][is] * (1.0 - exp(-TestingRateSE[ia][0][0] * RetestPos*12.0));
-				Temp2 += SumGroupsF[ia][is] * (1.0 - exp(-TestingRateNPF[ia] * RetestPos*12.0));
+				Temp2 += SumGroupsM[ia][is] * (1.0 - fast_exp(-TestingRateSE[ia][0][0] * RetestPos*12.0));
+				Temp2 += SumGroupsF[ia][is] * (1.0 - fast_exp(-TestingRateNPF[ia] * RetestPos*12.0));
 			}
 			for (is = 20; is < 44; is++){
-				Temp2 += SumGroupsM[ia][is] * (1.0 - exp(-TestingRateSE[ia][0][0] * RetestART*12.0));
-				Temp2 += SumGroupsF[ia][is] * (1.0 - exp(-TestingRateNPF[ia] * RetestART*12.0));
+				Temp2 += SumGroupsM[ia][is] * (1.0 - fast_exp(-TestingRateSE[ia][0][0] * RetestART*12.0));
+				Temp2 += SumGroupsF[ia][is] * (1.0 - fast_exp(-TestingRateNPF[ia] * RetestART*12.0));
 			}
 			if (ia<20){
 				// Adjustment for HIV-neg virgins
-				Temp2 = Temp2 + SumGroupsVM[ia][0] * (exp(-TestingRateSE[ia][0][0] * 12.0) - exp(-TestingRateNegV[ia][0] *
-					12.0)) + SumGroupsVM[ia][1] * (exp(-TestingRateSE[ia][1][0] * 12.0) - exp(-TestingRateNegV[ia][0] * 12.0));
-				Temp2 = Temp2 + SumGroupsVF[ia][0] * (exp(-TestingRateSE[ia][0][1] * 12.0) - exp(-TestingRateNegV[ia][1] *
-					12.0)) + SumGroupsVF[ia][1] * (exp(-TestingRateSE[ia][1][1] * 12.0) - exp(-TestingRateNegV[ia][1] * 12.0));
+				Temp2 = Temp2 + SumGroupsVM[ia][0] * (fast_exp(-TestingRateSE[ia][0][0] * 12.0) - fast_exp(-TestingRateNegV[ia][0] *
+					12.0)) + SumGroupsVM[ia][1] * (fast_exp(-TestingRateSE[ia][1][0] * 12.0) - fast_exp(-TestingRateNegV[ia][0] * 12.0));
+				Temp2 = Temp2 + SumGroupsVF[ia][0] * (fast_exp(-TestingRateSE[ia][0][1] * 12.0) - fast_exp(-TestingRateNegV[ia][1] *
+					12.0)) + SumGroupsVF[ia][1] * (fast_exp(-TestingRateSE[ia][1][1] * 12.0) - fast_exp(-TestingRateNegV[ia][1] * 12.0));
 				// Subtract tests in HIV-pos virgins
 				for (is = 2; is<12; is++){
-					Temp2 = Temp2 - SumGroupsVM[ia][is + 3] * (1.0 - exp(-TestingRateSE[ia][is][0]*12.0));
-					Temp2 = Temp2 - SumGroupsVF[ia][is + 3] * (1.0 - exp(-TestingRateSE[ia][is][1]*12.0));
+					Temp2 = Temp2 - SumGroupsVM[ia][is + 3] * (1.0 - fast_exp(-TestingRateSE[ia][is][0]*12.0));
+					Temp2 = Temp2 - SumGroupsVF[ia][is + 3] * (1.0 - fast_exp(-TestingRateSE[ia][is][1]*12.0));
 				}
 				for (is = 15; is < 20; is++){
-					Temp2 = Temp2 - SumGroupsVM[ia][is] * (1.0 - exp(-TestingRateSE[ia][0][0] *
+					Temp2 = Temp2 - SumGroupsVM[ia][is] * (1.0 - fast_exp(-TestingRateSE[ia][0][0] *
 						RetestPos*12.0));
-					Temp2 = Temp2 - SumGroupsVF[ia][is] * (1.0 - exp(-TestingRateNPF[ia] *
+					Temp2 = Temp2 - SumGroupsVF[ia][is] * (1.0 - fast_exp(-TestingRateNPF[ia] *
 						RetestPos*12.0));
 				}
 				for (is = 20; is < 44; is++){
-					Temp2 = Temp2 - SumGroupsVM[ia][is] * (1.0 - exp(-TestingRateSE[ia][0][0] *
+					Temp2 = Temp2 - SumGroupsVM[ia][is] * (1.0 - fast_exp(-TestingRateSE[ia][0][0] *
 						RetestART*12.0));
-					Temp2 = Temp2 - SumGroupsVF[ia][is] * (1.0 - exp(-TestingRateNPF[ia] *
+					Temp2 = Temp2 - SumGroupsVF[ia][is] * (1.0 - fast_exp(-TestingRateNPF[ia] *
 						RetestART*12.0));
 				}
 				// Add back tests in HIV-pos virgins
 				for (is = 0; is<5; is++){
 					Temp2 += (SumGroupsVM[ia][is + 5] + SumGroupsVM[ia][is + 10]) *
-						(1.0 - exp(-TestingRateV[ia][is][0]*12.0));
+						(1.0 - fast_exp(-TestingRateV[ia][is][0]*12.0));
 					Temp2 += (SumGroupsVF[ia][is + 5] + SumGroupsVF[ia][is + 10]) *
-						(1.0 - exp(-TestingRateV[ia][is][1]*12.0));
+						(1.0 - fast_exp(-TestingRateV[ia][is][1]*12.0));
 				}
 				for (is = 15; is < 20; is++){
-					Temp2 += SumGroupsVM[ia][is] * (1.0 - exp(-TestingRateNegV[ia][0] * RetestPos * 12.0)) +
-						SumGroupsVF[ia][is] * (1.0 - exp(-TestingRateNegV[ia][1] * RetestPos * 12.0));
+					Temp2 += SumGroupsVM[ia][is] * (1.0 - fast_exp(-TestingRateNegV[ia][0] * RetestPos * 12.0)) +
+						SumGroupsVF[ia][is] * (1.0 - fast_exp(-TestingRateNegV[ia][1] * RetestPos * 12.0));
 				}
 				for (is = 20; is < 44; is++){
-					Temp2 += SumGroupsVM[ia][is] * (1.0 - exp(-TestingRateNegV[ia][0] * RetestART * 12.0)) +
-						SumGroupsVF[ia][is] * (1.0 - exp(-TestingRateNegV[ia][1] * RetestART * 12.0));
+					Temp2 += SumGroupsVM[ia][is] * (1.0 - fast_exp(-TestingRateNegV[ia][0] * RetestART * 12.0)) +
+						SumGroupsVF[ia][is] * (1.0 - fast_exp(-TestingRateNegV[ia][1] * RetestART * 12.0));
 				}
 			}
 		}
@@ -10266,11 +10292,11 @@ void ResultsAtStartOfYr()
 		WomenOnPrEP.out[CurrSim - 1][iy] = Temp2;
 		if (iy>0){
 			NewPrEP_M.out[CurrSim - 1][iy - 1] = (MenOnPrEP.out[CurrSim - 1][iy] -
-				MenOnPrEP.out[CurrSim - 1][iy - 1] * exp(-1.0 / PrEPdur[0])) /
-				(PrEPdur[0] * (1.0 - exp(-1.0 / PrEPdur[0])));
+				MenOnPrEP.out[CurrSim - 1][iy - 1] * fast_exp(-1.0 / PrEPdur[0])) /
+				(PrEPdur[0] * (1.0 - fast_exp(-1.0 / PrEPdur[0])));
 			NewPrEP_F.out[CurrSim - 1][iy - 1] = (WomenOnPrEP.out[CurrSim - 1][iy] -
-				WomenOnPrEP.out[CurrSim - 1][iy - 1] * exp(-1.0 / PrEPdur[1])) /
-				(PrEPdur[1] * (1.0 - exp(-1.0 / PrEPdur[1])));
+				WomenOnPrEP.out[CurrSim - 1][iy - 1] * fast_exp(-1.0 / PrEPdur[1])) /
+				(PrEPdur[1] * (1.0 - fast_exp(-1.0 / PrEPdur[1])));
 		}
 		WomenOnVM.out[CurrSim - 1][iy] = Temp3;
 		Temp1 = 0.0;
@@ -10600,7 +10626,7 @@ void Get2ndLineOutput()
 		Temp1 = 0.0;
 		Temp2 = 0.0;
 		for (id = 1; id < 16; id++){
-			SecondLine[is][id] = 1.0 - exp(-SwitchAdult[is] * id);}
+			SecondLine[is][id] = 1.0 - fast_exp(-SwitchAdult[is] * id);}
 		if (CurrYear >= 2002){
 			for (id = 3; id < 16; id++){
 				Temp1 += NewART[is][id];
@@ -10644,7 +10670,7 @@ void Get2ndLineOutput()
 	for (is = 0; is < 2; is++){
 		SecondLine[is][0] = 0.0;
 		for (id = 1; id < 5; id++){
-			SecondLine[0][id] = 1.0 - exp(-SwitchPaed[is] * id);}
+			SecondLine[0][id] = 1.0 - fast_exp(-SwitchPaed[is] * id);}
 	}
 
 	for (ia = 0; ia < 10; ia++){
@@ -10728,10 +10754,10 @@ void CalcMultPartners()
 		lambda = PartnerAcqM[ia];
 		denominator += CurrBehavDbn[ia][0][0] + CurrBehavDbn[ia][1][0] +
 			CurrBehavDbn[ia][2][0] + CurrBehavDbn[ia][3][0];
-		numerator += CurrBehavDbn[ia][0][0] * (1.0 - exp(-lambda) * (1.0 + lambda));
-		numerator += CurrBehavDbn[ia][1][0] * (1.0 - exp(-lambda * RRpartnerMarried[0]) *
+		numerator += CurrBehavDbn[ia][0][0] * (1.0 - fast_exp(-lambda) * (1.0 + lambda));
+		numerator += CurrBehavDbn[ia][1][0] * (1.0 - fast_exp(-lambda * RRpartnerMarried[0]) *
 			(1.0 + lambda * RRpartnerMarried[0]));
-		numerator += CurrBehavDbn[ia][2][0] * (1.0 - exp(-lambda * RRpartnerLow[0]) *
+		numerator += CurrBehavDbn[ia][2][0] * (1.0 - fast_exp(-lambda * RRpartnerLow[0]) *
 			(1.0 + lambda * RRpartnerLow[0]));
 	}
 	MultPartners15to24M.out[CurrSim - 1][iy] = numerator / denominator;
@@ -10742,10 +10768,10 @@ void CalcMultPartners()
 		lambda = PartnerAcqF[ia];
 		denominator += CurrBehavDbn[ia][0][1] + CurrBehavDbn[ia][1][1] +
 			CurrBehavDbn[ia][2][1] + CurrBehavDbn[ia][3][1];
-		numerator += CurrBehavDbn[ia][0][1] * (1.0 - exp(-lambda) * (1.0 + lambda));
-		numerator += CurrBehavDbn[ia][1][1] * (1.0 - exp(-lambda * RRpartnerMarried[1]) *
+		numerator += CurrBehavDbn[ia][0][1] * (1.0 - fast_exp(-lambda) * (1.0 + lambda));
+		numerator += CurrBehavDbn[ia][1][1] * (1.0 - fast_exp(-lambda * RRpartnerMarried[1]) *
 			(1.0 + lambda * RRpartnerMarried[1]));
-		numerator += CurrBehavDbn[ia][2][1] * (1.0 - exp(-lambda * RRpartnerLow[1]) *
+		numerator += CurrBehavDbn[ia][2][1] * (1.0 - fast_exp(-lambda * RRpartnerLow[1]) *
 			(1.0 + lambda * RRpartnerLow[1]));
 	}
 	MultPartners15to24F.out[CurrSim - 1][iy] = numerator / denominator;
@@ -10756,10 +10782,10 @@ void CalcMultPartners()
 		lambda = PartnerAcqM[ia];
 		denominator += CurrBehavDbn[ia][0][0] + CurrBehavDbn[ia][1][0] +
 			CurrBehavDbn[ia][2][0] + CurrBehavDbn[ia][3][0];
-		numerator += CurrBehavDbn[ia][0][0] * (1.0 - exp(-lambda) * (1.0 + lambda));
-		numerator += CurrBehavDbn[ia][1][0] * (1.0 - exp(-lambda * RRpartnerMarried[0]) *
+		numerator += CurrBehavDbn[ia][0][0] * (1.0 - fast_exp(-lambda) * (1.0 + lambda));
+		numerator += CurrBehavDbn[ia][1][0] * (1.0 - fast_exp(-lambda * RRpartnerMarried[0]) *
 			(1.0 + lambda * RRpartnerMarried[0]));
-		numerator += CurrBehavDbn[ia][2][0] * (1.0 - exp(-lambda * RRpartnerLow[0]) *
+		numerator += CurrBehavDbn[ia][2][0] * (1.0 - fast_exp(-lambda * RRpartnerLow[0]) *
 			(1.0 + lambda * RRpartnerLow[0]));
 	}
 	MultPartners25to49M.out[CurrSim - 1][iy] = numerator / denominator;
@@ -10770,10 +10796,10 @@ void CalcMultPartners()
 		lambda = PartnerAcqF[ia];
 		denominator += CurrBehavDbn[ia][0][1] + CurrBehavDbn[ia][1][1] +
 			CurrBehavDbn[ia][2][1] + CurrBehavDbn[ia][3][1];
-		numerator += CurrBehavDbn[ia][0][1] * (1.0 - exp(-lambda) * (1.0 + lambda));
-		numerator += CurrBehavDbn[ia][1][1] * (1.0 - exp(-lambda * RRpartnerMarried[1]) *
+		numerator += CurrBehavDbn[ia][0][1] * (1.0 - fast_exp(-lambda) * (1.0 + lambda));
+		numerator += CurrBehavDbn[ia][1][1] * (1.0 - fast_exp(-lambda * RRpartnerMarried[1]) *
 			(1.0 + lambda * RRpartnerMarried[1]));
-		numerator += CurrBehavDbn[ia][2][1] * (1.0 - exp(-lambda * RRpartnerLow[1]) *
+		numerator += CurrBehavDbn[ia][2][1] * (1.0 - fast_exp(-lambda * RRpartnerLow[1]) *
 			(1.0 + lambda * RRpartnerLow[1]));
 	}
 	MultPartners25to49F.out[CurrSim - 1][iy] = numerator / denominator;
@@ -10926,7 +10952,7 @@ void SetCurrYearParameters()
 
 	// 18-mo testing coverage in HIV+ undiagnosed is higher than crude coverage:
 	CurrTesting18mo[0] = TestingAt18mo[iy];
-	CurrTesting18mo[1] = TestingAt18mo[iy] * (1.0 + 4.23 * exp(-8.41 * TestingAt18mo[iy]));
+	CurrTesting18mo[1] = TestingAt18mo[iy] * (1.0 + 4.23 * fast_exp(-8.41 * TestingAt18mo[iy]));
 
 	// Viral suppression
 	CurrSuppression200 = 1.0 / (1.0 + (1.0 - VLsuppression200[iy]) / (VLsuppression200[iy] * ORsuppressionIeDEA));
@@ -11040,20 +11066,20 @@ void SetAnnPaedParameters()
 	if (CurrYear > 1987){ AveARTstartLate += RateARTstartLate[CurrYear - 1988]; }
 	AveARTstartLate = AveARTstartLate / 3.0;
 	for (is = 0; is < 3; is++){
-		MortAdjLate[is] = MinMortP[is] + (1.0 - MinMortP[is]) * exp(-RednLogMortP[is] *
+		MortAdjLate[is] = MinMortP[is] + (1.0 - MinMortP[is]) * fast_exp(-RednLogMortP[is] *
 			AveARTstartLate);
 	}
 
 	MaleChild.GetNonAIDSmort();
 	FemChild.GetNonAIDSmort();
 	for(ia=0; ia<36; ia++){
-		AcuteMatExit[ia][0] = 1.0 - exp(-1.0/(12.0 * CD4duration[0])) * (1.0 -
+		AcuteMatExit[ia][0] = 1.0 - fast_exp(-1.0/(12.0 * CD4duration[0])) * (1.0 -
 			RateOfBFchange[ia][0]) * (1 - TransmBFacute);
-		AcuteMatExit[ia][1] = (-1.0/(12.0 * CD4duration[0]))/log(exp(-1.0/(12.0 *
+		AcuteMatExit[ia][1] = (-1.0/(12.0 * CD4duration[0]))/log(fast_exp(-1.0/(12.0 *
 			CD4duration[0])) * (1.0 - RateOfBFchange[ia][0]) * (1 - TransmBFacute));
-		AcuteMatExit[ia][2] = log(1.0 - RateOfBFchange[ia][0])/log(exp(-1.0/(12.0 *
+		AcuteMatExit[ia][2] = log(1.0 - RateOfBFchange[ia][0])/log(fast_exp(-1.0/(12.0 *
 			CD4duration[0])) * (1.0 - RateOfBFchange[ia][0]) * (1 - TransmBFacute));
-		AcuteMatExit[ia][3] = log(1 - TransmBFacute)/log(exp(-1.0/(12.0 *
+		AcuteMatExit[ia][3] = log(1 - TransmBFacute)/log(fast_exp(-1.0/(12.0 *
 			CD4duration[0])) * (1.0 - RateOfBFchange[ia][0]) * (1 - TransmBFacute));
 		if(ia==35){
 			AcuteMatExit[ia][0] = 1.0;
@@ -11178,14 +11204,14 @@ void SetAnnPaedParameters()
 		}
 	}
 	for(ia=0; ia<132; ia++){
-		ARTexitHR[ia][0] = 1.0 - exp(-1.0/3.0) * pow(1.0 - AIDSmortNoART[ia], RRmortART1 * MortAdjLate[1]) *
-			exp(-Discontinuation1/12.0);
-		ARTexitHR[ia][1] = log(pow(1.0 - AIDSmortNoART[ia], RRmortART1 * MortAdjLate[1])) / log(exp(-1.0 / 3.0) *
-			pow(1.0 - AIDSmortNoART[ia], RRmortART1 * MortAdjLate[1]) * exp(-Discontinuation1 / 12.0));
-		ARTexitHR[ia][2] = (-Discontinuation1/12.0)/log(exp(-1.0/3.0) *
-			pow(1.0 - AIDSmortNoART[ia], RRmortART1 * MortAdjLate[1]) * exp(-Discontinuation1 / 12.0));
-		ARTexitHR[ia][3] = (-1.0/3.0)/log(exp(-1.0/3.0) * pow(1.0 - AIDSmortNoART[ia],
-			RRmortART1 * MortAdjLate[1]) * exp(-Discontinuation1 / 12.0));
+		ARTexitHR[ia][0] = 1.0 - fast_exp(-1.0/3.0) * pow(1.0 - AIDSmortNoART[ia], RRmortART1 * MortAdjLate[1]) *
+			fast_exp(-Discontinuation1/12.0);
+		ARTexitHR[ia][1] = log(pow(1.0 - AIDSmortNoART[ia], RRmortART1 * MortAdjLate[1])) / log(fast_exp(-1.0 / 3.0) *
+			pow(1.0 - AIDSmortNoART[ia], RRmortART1 * MortAdjLate[1]) * fast_exp(-Discontinuation1 / 12.0));
+		ARTexitHR[ia][2] = (-Discontinuation1/12.0)/log(fast_exp(-1.0/3.0) *
+			pow(1.0 - AIDSmortNoART[ia], RRmortART1 * MortAdjLate[1]) * fast_exp(-Discontinuation1 / 12.0));
+		ARTexitHR[ia][3] = (-1.0/3.0)/log(fast_exp(-1.0/3.0) * pow(1.0 - AIDSmortNoART[ia],
+			RRmortART1 * MortAdjLate[1]) * fast_exp(-Discontinuation1 / 12.0));
 	}
 }
 
@@ -11266,7 +11292,7 @@ void CalcPosPartnerProb()
 			}
 			else{ HIVprev[1] = 0.0; }
 		}
-		ORconcordance = exp(ORpartnerPosMetareg[0]) * pow(HIVprev[1], ORpartnerPosMetareg[1]);
+		ORconcordance = fast_exp(ORpartnerPosMetareg[0]) * pow(HIVprev[1], ORpartnerPosMetareg[1]);
 		Temp = 1.0 + (ORconcordance - 1.0) * (HIVprev[0] + HIVprev[1]); // Equivalent to -b
 		Determinant = pow(Temp, 2.0) - 4.0 * ORconcordance * (ORconcordance - 1.0) *
 			HIVprev[0] * HIVprev[1];
@@ -11326,9 +11352,9 @@ void CalcSelfTestingRates()
 		aParamF = VCTage[1] / bParamF;
 		Temp = 0.0;
 		for (ia = 0; ia < 81; ia++){
-			AgeSexAdjFixed[ia][0] = VCTmale2010 * pow((ia + 10.0) / 25.0, aParamM - 1.0) * exp((15.0 - ia) /
+			AgeSexAdjFixed[ia][0] = VCTmale2010 * pow((ia + 10.0) / 25.0, aParamM - 1.0) * fast_exp((15.0 - ia) /
 				bParamM);
-			AgeSexAdjFixed[ia][1] = pow((ia + 10.0) / 25.0, aParamF - 1.0) * exp((15.0 - ia) / bParamF);
+			AgeSexAdjFixed[ia][1] = pow((ia + 10.0) / 25.0, aParamF - 1.0) * fast_exp((15.0 - ia) / bParamF);
 			if (CurrYear <= SelfTestDataYr[0]){
 				for (ig = 0; ig < 2; ig++){
 					if (ExcludeInterrupters == 0){ Temp2 = TotalART[ia + 10][ig]; }
@@ -11349,7 +11375,7 @@ void CalcSelfTestingRates()
 	if (SelfTestUptake[1] > 0.0){
 		Temp = 0.0;
 		for (ia = 0; ia < 81; ia++){
-			AgeSexAdjTaxi[ia][1] = pow((ia + 10.0) / 25.0, STageTaxi[0] - 1.0) * exp((15.0 - ia) * STageTaxi[1]);
+			AgeSexAdjTaxi[ia][1] = pow((ia + 10.0) / 25.0, STageTaxi[0] - 1.0) * fast_exp((15.0 - ia) * STageTaxi[1]);
 			AgeSexAdjTaxi[ia][0] = AgeSexAdjTaxi[ia][1] * STtaxiMtoFratio;
 			if (CurrYear <= SelfTestDataYr[1]){
 				for (ig = 0; ig < 2; ig++){
@@ -11420,9 +11446,9 @@ void CalcSelfTestingRates()
 			AgeSexAdjWork[ia][0] = 0.0;
 		}
 		for (ia = 5; ia < 55; ia++){
-			AgeSexAdjWork[ia][1] = pow((ia + 10.0) / 25.0, STageWork[0][1] - 1.0) * exp((15.0 - ia) * STageWork[1][1]) *
+			AgeSexAdjWork[ia][1] = pow((ia + 10.0) / 25.0, STageWork[0][1] - 1.0) * fast_exp((15.0 - ia) * STageWork[1][1]) *
 				EmployedPropn[ia / 5 - 1][1];
-			AgeSexAdjWork[ia][0] = pow((ia + 10.0) / 25.0, STageWork[0][0] - 1.0) * exp((15.0 - ia) * STageWork[1][0]) *
+			AgeSexAdjWork[ia][0] = pow((ia + 10.0) / 25.0, STageWork[0][0] - 1.0) * fast_exp((15.0 - ia) * STageWork[1][0]) *
 				STworkMtoFratio[0] * EmployedPropn[ia / 5 - 1][0];
 			if (CurrYear <= SelfTestDataYr[4]){
 				for (ig = 0; ig < 2; ig++){
@@ -11447,12 +11473,12 @@ void CalcSelfTestingRates()
 		}
 		for (ia = 2; ia < 52; ia++){
 			ib = (ia + 3) / 5 - 1;
-			AgeSexAdjWork2[ia][1] = pow((ia + 10.0) / 25.0, aParamF - 1.0) * exp((15.0 - ia) / bParamF) *
+			AgeSexAdjWork2[ia][1] = pow((ia + 10.0) / 25.0, aParamF - 1.0) * fast_exp((15.0 - ia) / bParamF) *
 				EmployedPropn[ib][0];
 		}
 		for (ia = 8; ia < 58; ia++){
 			ib = (ia - 3) / 5 - 1;
-			AgeSexAdjWork2[ia][0] = pow((ia + 10.0) / 25.0, aParamM - 1.0) * exp((15.0 - ia) / bParamM) *
+			AgeSexAdjWork2[ia][0] = pow((ia + 10.0) / 25.0, aParamM - 1.0) * fast_exp((15.0 - ia) / bParamM) *
 				VCTmale2010 * STworkMtoFratio[1] * EmployedPropn[ib][1];
 		}
 		for (ia = 2; ia < 58; ia++){
@@ -11796,7 +11822,7 @@ void CalcRRtestVirgin()
 	// Calculation is the same as in the UpdateTestingRates function but is ANNUAL.
 	bParamF = pow(QuadParam[1], 2.0) / VCTage[1];
 	aParamF = VCTage[1] / bParamF;
-	TempF = HCT1stTimeF25[iy] * pow(15.0 / 25.0, aParamF - 1.0) * exp(10.0 / bParamF) ;
+	TempF = HCT1stTimeF25[iy] * pow(15.0 / 25.0, aParamF - 1.0) * fast_exp(10.0 / bParamF) ;
 
 	// Calculate expected tests in 5-9 year olds
 	for (ia = 60; ia < 132; ia++){
@@ -11896,7 +11922,7 @@ void UpdateAIDSmort()
 		if(CurrYear>1987){
 			AveARTstartU200[ig] += RateARTstartU200[CurrYear-1988][ig];}
 		AveARTstartU200[ig] = AveARTstartU200[ig]/3.0;
-		MortAdjBelow200[ig] = MinMort[0] + (1.0 - MinMort[0]) * exp(-RednLogMort[0] *
+		MortAdjBelow200[ig] = MinMort[0] + (1.0 - MinMort[0]) * fast_exp(-RednLogMort[0] *
 			AveARTstartU200[ig]);
 	}
 
@@ -11907,9 +11933,9 @@ void UpdateAIDSmort()
 			pow(RRper10yr, (ia - 20.0)/10.0);
 		MnthlyAIDSmort[ia][1][1] = MnthlyAIDSmort[ia][1][0] * (MortAdjBelow200[1] /
 			MortAdjBelow200[0]) * RRuntreatedMortF;
-		ProbExitAtEntry[ia][4][0] = 1.0 - (1.0 - exp(-MnthlyAIDSmort[ia][1][0]))/
+		ProbExitAtEntry[ia][4][0] = 1.0 - (1.0 - fast_exp(-MnthlyAIDSmort[ia][1][0]))/
 			MnthlyAIDSmort[ia][1][0];
-		ProbExitAtEntry[ia][4][1] = 1.0 - (1.0 - exp(-MnthlyAIDSmort[ia][1][1]))/
+		ProbExitAtEntry[ia][4][1] = 1.0 - (1.0 - fast_exp(-MnthlyAIDSmort[ia][1][1]))/
 			MnthlyAIDSmort[ia][1][1];
 	}
 }
@@ -11920,9 +11946,9 @@ void UpdateARTmort()
 	double Temp1, Temp2, FutureAdj;
 
 	for(id=0; id<2; id++){
-		MortAdj200M[id] = MinMort[id+1] + (1.0 - MinMort[id+1]) * exp(-AveARTstartU200[0] *
+		MortAdj200M[id] = MinMort[id+1] + (1.0 - MinMort[id+1]) * fast_exp(-AveARTstartU200[0] *
 			RednLogMort[id+1]);
-		MortAdj200F[id] = MinMort[id+1] + (1.0 - MinMort[id+1]) * exp(-AveARTstartU200[1] *
+		MortAdj200F[id] = MinMort[id+1] + (1.0 - MinMort[id+1]) * fast_exp(-AveARTstartU200[1] *
 			RednLogMort[id+1]);
 	}
 	FutureAdj = 1.0;
@@ -11953,7 +11979,7 @@ void UpdateARTmort()
 				IeDEAbias[0] * pow(IeDEAbias[1] / IeDEAbias[0], 1.0 * id / 4.0);
 		}
 		for(is=0; is<4; is++){
-			MortStartART[ia][is][0] = 1.0 - (1.0 - exp(-MortByARTdurM[ia][is][0]))/
+			MortStartART[ia][is][0] = 1.0 - (1.0 - fast_exp(-MortByARTdurM[ia][is][0]))/
 				MortByARTdurM[ia][is][0];
 		}
 	}
@@ -11977,7 +12003,7 @@ void UpdateARTmort()
 				IeDEAbias[0] * pow(IeDEAbias[1] / IeDEAbias[0], 1.0 * id / 4.0);
 		}
 		for(is=0; is<4; is++){
-			MortStartART[ia][is][1] = 1.0 - (1.0 - exp(-MortByARTdurF[ia][is][0]))/
+			MortStartART[ia][is][1] = 1.0 - (1.0 - fast_exp(-MortByARTdurF[ia][is][0]))/
 				MortByARTdurF[ia][is][0];
 		}
 	}
@@ -12243,9 +12269,9 @@ void CalcCurrMarriageRates()
 			if (ia < MarriageMin[ig] - 15){ MarriageRate[ia][ig] = 0.0; }
 			else{
 				PropnNeverMarried[ia] = 1.0 / (1.0 + pow((15.0 + ia - MarriageMin[ig]) *
-					exp(-MarriageConstant[ig] - MarriageTrend[ig] * iy), 1.0 / MarriageShape[ig]));
+					fast_exp(-MarriageConstant[ig] - MarriageTrend[ig] * iy), 1.0 / MarriageShape[ig]));
 				PropnNeverMarried[ia + 1] = 1.0 / (1.0 + pow((15.0 + (ia + 1.0) - MarriageMin[ig]) *
-					exp(-MarriageConstant[ig] - MarriageTrend[ig] * iy), 1.0 / MarriageShape[ig]));
+					fast_exp(-MarriageConstant[ig] - MarriageTrend[ig] * iy), 1.0 / MarriageShape[ig]));
 				MarriageRate[ia][ig] = 1.0 - PropnNeverMarried[ia + 1] / PropnNeverMarried[ia];
 			}
 		}
@@ -12334,12 +12360,12 @@ void GetMarriageAndDivorceRates()
 		for(ii=0; ii<2; ii++){
 			for(ij=0; ij<2; ij++){
 				ProbDivorceOrWidowM[ia][ii][ij] = (1.0 - CurrWidowhoodRate[ia][1]) *
-					exp(-DivorceRate[ia][0] * CurrDivorceAdj) * (1.0 - SpouseAIDSmort(ia, ii, ij, 0));
+					fast_exp(-DivorceRate[ia][0] * CurrDivorceAdj) * (1.0 - SpouseAIDSmort(ia, ii, ij, 0));
 				ProbDivorceOrWidowM[ia][ii][ij] += (1.0 - ProbDivorceOrWidowM[ia][ii][ij]) * ORremarriage[0] *
 					MarriageRate[ia][0] / (ORremarriage[0] * MarriageRate[ia][0] + 1.0 - MarriageRate[ia][0]);
 				ProbDivorceOrWidowM[ia][ii][ij] = 1.0 - ProbDivorceOrWidowM[ia][ii][ij];
 				ProbDivorceOrWidowF[ia][ii][ij] = (1.0 - CurrWidowhoodRate[ia][0]) *
-					exp(-DivorceRate[ia][1] * CurrDivorceAdj) * (1.0 - SpouseAIDSmort(ia, ii, ij, 1));
+					fast_exp(-DivorceRate[ia][1] * CurrDivorceAdj) * (1.0 - SpouseAIDSmort(ia, ii, ij, 1));
 				ProbDivorceOrWidowF[ia][ii][ij] += (1.0 - ProbDivorceOrWidowF[ia][ii][ij]) * ORremarriage[1] *
 					MarriageRate[ia][1] / (ORremarriage[1] * MarriageRate[ia][1] + 1.0 - MarriageRate[ia][1]);
 				ProbDivorceOrWidowF[ia][ii][ij] = 1.0 - ProbDivorceOrWidowF[ia][ii][ij];
@@ -13162,12 +13188,12 @@ void ResultsAtEndOfYr()
 		// Mortality probabilities by exact age
 		for (ia = 0; ia < 10; ia++){
 			for (ig = 0; ig < 2; ig++){
-				MortProbExact[ia][ig] = 1.0 - exp(-TotDeathsByAgeP[ia][ig] / (0.5 *
+				MortProbExact[ia][ig] = 1.0 - fast_exp(-TotDeathsByAgeP[ia][ig] / (0.5 *
 					(TotalPop_S[ia][ig] + TotalPop[ia][ig])));
 			}
 		}
 		for (ig = 0; ig < 2; ig++){
-			MortProbExact[10][ig] = 1.0 - exp(-(TotDeathsByAgeP[10][ig] + 0.5 *
+			MortProbExact[10][ig] = 1.0 - fast_exp(-(TotDeathsByAgeP[10][ig] + 0.5 *
 				TotDeathsByAge[0][ig]) / (0.5 * (TotalPop_S[10][ig] + TotalPop[10][ig])));
 		}
 		for (ia = 11; ia < 90; ia++){
@@ -13177,7 +13203,7 @@ void ResultsAtEndOfYr()
 			}
 		}
 		for (ig = 0; ig < 2; ig++){
-			MortProbExact[90][ig] = 1.0 - exp(-(TotDeathsByAge[80][ig] + 0.5 *
+			MortProbExact[90][ig] = 1.0 - fast_exp(-(TotDeathsByAge[80][ig] + 0.5 *
 				TotDeathsByAge[79][ig]) / (0.5 * (TotalPop_S[90][ig] + TotalPop[89][ig] +
 				TotalPop[90][ig])));
 		}
@@ -13402,8 +13428,8 @@ void ResultsAtEndOfYr2()
 	IncAdj[0] = 0.0;
 	for(ia=5; ia<15; ia++){
 		Temp1 += NewHIVbyAgeSex[ia][0];
-		IncAdj[0] += NewHIVbyAgeSex[ia][0] * ((1.0 - exp(-HCTtoART_SE[ia][6][0] * 12.0)) /
-			(HCTtoART_SE[ia][6][0] * 12.0) - exp(-HCTtoART_SE[ia][6][0] * 12.0));
+		IncAdj[0] += NewHIVbyAgeSex[ia][0] * ((1.0 - fast_exp(-HCTtoART_SE[ia][6][0] * 12.0)) /
+			(HCTtoART_SE[ia][6][0] * 12.0) - fast_exp(-HCTtoART_SE[ia][6][0] * 12.0));
 		Temp2 += TotalPop_S[ia+10][0] - TotalPositive_S[ia+10][0];
 	}
 	HIVinc15to24M.out[CurrSim-1][iy] = Temp1/Temp2;
@@ -13412,8 +13438,8 @@ void ResultsAtEndOfYr2()
 	Temp6 = Temp2;
 	for(ia=15; ia<40; ia++){
 		Temp1 += NewHIVbyAgeSex[ia][0];
-		IncAdj[0] += NewHIVbyAgeSex[ia][0] * ((1.0 - exp(-HCTtoART_SE[ia][6][0] * 12.0)) /
-			(HCTtoART_SE[ia][6][0] * 12.0) - exp(-HCTtoART_SE[ia][6][0] * 12.0));
+		IncAdj[0] += NewHIVbyAgeSex[ia][0] * ((1.0 - fast_exp(-HCTtoART_SE[ia][6][0] * 12.0)) /
+			(HCTtoART_SE[ia][6][0] * 12.0) - fast_exp(-HCTtoART_SE[ia][6][0] * 12.0));
 		Temp2 += TotalPop_S[ia+10][0] - TotalPositive_S[ia+10][0];
 	}
 	HIVinc15to49M.out[CurrSim-1][iy] = Temp1/Temp2;
@@ -13425,8 +13451,8 @@ void ResultsAtEndOfYr2()
 	IncAdj[1] = 0.0;
 	for(ia=5; ia<15; ia++){
 		Temp3 += NewHIVbyAgeSex[ia][1];
-		IncAdj[1] += NewHIVbyAgeSex[ia][1] * ((1.0 - exp(-HCTtoART_SE[ia][6][1] * 12.0)) /
-			(HCTtoART_SE[ia][6][1] * 12.0) - exp(-HCTtoART_SE[ia][6][1] * 12.0));
+		IncAdj[1] += NewHIVbyAgeSex[ia][1] * ((1.0 - fast_exp(-HCTtoART_SE[ia][6][1] * 12.0)) /
+			(HCTtoART_SE[ia][6][1] * 12.0) - fast_exp(-HCTtoART_SE[ia][6][1] * 12.0));
 		Temp4 += TotalPop_S[ia+10][1] - TotalPositive_S[ia+10][1];
 	}
 	HIVinc15to24F.out[CurrSim-1][iy] = Temp3/Temp4;
@@ -13437,8 +13463,8 @@ void ResultsAtEndOfYr2()
 	Temp6 = Temp4;
 	for(ia=15; ia<40; ia++){
 		Temp3 += NewHIVbyAgeSex[ia][1];
-		IncAdj[1] += NewHIVbyAgeSex[ia][1] * ((1.0 - exp(-HCTtoART_SE[ia][6][1] * 12.0)) /
-			(HCTtoART_SE[ia][6][1] * 12.0) - exp(-HCTtoART_SE[ia][6][1] * 12.0));
+		IncAdj[1] += NewHIVbyAgeSex[ia][1] * ((1.0 - fast_exp(-HCTtoART_SE[ia][6][1] * 12.0)) /
+			(HCTtoART_SE[ia][6][1] * 12.0) - fast_exp(-HCTtoART_SE[ia][6][1] * 12.0));
 		Temp4 += TotalPop_S[ia+10][1] - TotalPositive_S[ia+10][1];
 	}
 	HIVinc15to49F.out[CurrSim-1][iy] = Temp3/Temp4;
@@ -14442,10 +14468,10 @@ double CalcANCprevLogL()
 	for(ia=0; ia<6; ia++){
 		for(iy=0; iy<25; iy++){
 			RecencyAdj = pow(FractionRecentF[ia][iy + 6], RecencyBiasANC);
-			AdjPrevPregnant[ia][iy] = 1.0/(1.0 + (1.0/(PrevPregnant[ia][iy+6] * RecencyAdj) - 1.0) * exp(-ANCbias1));
+			AdjPrevPregnant[ia][iy] = 1.0/(1.0 + (1.0/(PrevPregnant[ia][iy+6] * RecencyAdj) - 1.0) * fast_exp(-ANCbias1));
 		}
 		RecencyAdj = pow(FractionRecentF[ia][32], RecencyBiasANC);
-		AdjPrevPregnant[ia][25] = 1.0 / (1.0 + (1.0 / (PrevPregnant[ia][32] * RecencyAdj) - 1.0) * exp(-ANCbias1));
+		AdjPrevPregnant[ia][25] = 1.0 / (1.0 + (1.0 / (PrevPregnant[ia][32] * RecencyAdj) - 1.0) * fast_exp(-ANCbias1));
 	}
 
 	// Variance calculations
@@ -14502,19 +14528,19 @@ double CalcANCprevLogL()
 			}
 			if (iy > 30){
 				AdjPreg15to19.out[CurrSim - 1][iy] = 1.0 / (1.0 + (1.0 / (PrevPregnant[0][iy] *
-					pow(FractionRecentF[0][iy], RecencyBiasANC)) - 1.0) * exp(-ANCbias1));
+					pow(FractionRecentF[0][iy], RecencyBiasANC)) - 1.0) * fast_exp(-ANCbias1));
 				AdjPreg20to24.out[CurrSim - 1][iy] = 1.0 / (1.0 + (1.0 / (PrevPregnant[1][iy] *
-					pow(FractionRecentF[1][iy], RecencyBiasANC)) - 1.0) * exp(-ANCbias1));
+					pow(FractionRecentF[1][iy], RecencyBiasANC)) - 1.0) * fast_exp(-ANCbias1));
 				AdjPreg25to29.out[CurrSim - 1][iy] = 1.0 / (1.0 + (1.0 / (PrevPregnant[2][iy] *
-					pow(FractionRecentF[2][iy], RecencyBiasANC)) - 1.0) * exp(-ANCbias1));
+					pow(FractionRecentF[2][iy], RecencyBiasANC)) - 1.0) * fast_exp(-ANCbias1));
 				AdjPreg30to34.out[CurrSim - 1][iy] = 1.0 / (1.0 + (1.0 / (PrevPregnant[3][iy] *
-					pow(FractionRecentF[3][iy], RecencyBiasANC)) - 1.0) * exp(-ANCbias1));
+					pow(FractionRecentF[3][iy], RecencyBiasANC)) - 1.0) * fast_exp(-ANCbias1));
 				AdjPreg35to39.out[CurrSim - 1][iy] = 1.0 / (1.0 + (1.0 / (PrevPregnant[4][iy] *
-					pow(FractionRecentF[4][iy], RecencyBiasANC)) - 1.0) * exp(-ANCbias1));
+					pow(FractionRecentF[4][iy], RecencyBiasANC)) - 1.0) * fast_exp(-ANCbias1));
 				AdjPreg15to49.out[CurrSim - 1][iy] = 0.0;
 				for (ia = 0; ia < 6; ia++){
 					AdjPreg15to49.out[CurrSim - 1][iy] += ANCageWeights[ia] / (1.0 + (1.0 / (PrevPregnant[ia][iy] *
-						pow(FractionRecentF[ia][iy], RecencyBiasANC)) - 1.0) * exp(-ANCbias1));
+						pow(FractionRecentF[ia][iy], RecencyBiasANC)) - 1.0) * fast_exp(-ANCbias1));
 				}
 			}
 		}
@@ -14696,14 +14722,14 @@ double CalcANCprovLogL()
 		if (InclANCpre1997 == 1){
 			for (iy = 0; iy < 7; iy++){
 				ANCbiasTemp = (ANCbiasInit * (7.0 - iy) + ANCbias1 * (iy - 1.0)) / 6.0;
-				AdjPrevPregnant[iy] = 1.0 / (1.0 + (1.0 / PrevPregnant[6][iy + 5] - 1.0) * exp(-ANCbiasTemp));
+				AdjPrevPregnant[iy] = 1.0 / (1.0 + (1.0 / PrevPregnant[6][iy + 5] - 1.0) * fast_exp(-ANCbiasTemp));
 			}
 		}
 		for (iy = 7; iy < 16; iy++){
-			AdjPrevPregnant[iy] = 1.0 / (1.0 + (1.0 / PrevPregnant[6][iy + 5] - 1.0) * exp(-ANCbias1));
+			AdjPrevPregnant[iy] = 1.0 / (1.0 + (1.0 / PrevPregnant[6][iy + 5] - 1.0) * fast_exp(-ANCbias1));
 		}
 		for (iy = 16; iy < 26; iy++){
-			AdjPrevPregnant[iy] = 1.0 / (1.0 + (1.0 / PrevPregnant[6][iy + 5] - 1.0) * exp(-ANCbias2));
+			AdjPrevPregnant[iy] = 1.0 / (1.0 + (1.0 / PrevPregnant[6][iy + 5] - 1.0) * fast_exp(-ANCbias2));
 		}
 
 		// Variance calculations
@@ -14778,11 +14804,11 @@ double CalcANCprovLogL()
 			for (iy = 0; iy<25; iy++){
 				RecencyAdj = pow(FractionRecentF[ia][iy + 6], RecencyBiasANC);
 				ASprevPregnant[ia][iy] = 1.0 / (1.0 + (1.0 / (PrevPregnant[ia][iy + 6] * RecencyAdj) - 1.0) *
-					exp(-ANCbiasTemp));
+					fast_exp(-ANCbiasTemp));
 			}
 			RecencyAdj = pow(FractionRecentF[ia][32], RecencyBiasANC);
 			ASprevPregnant[ia][25] = 1.0 / (1.0 + (1.0 / (PrevPregnant[ia][32] * RecencyAdj) - 1.0) *
-				exp(-ANCbiasTemp));
+				fast_exp(-ANCbiasTemp));
 		}
 
 		// Variance calculations
@@ -14843,19 +14869,19 @@ double CalcANCprovLogL()
 			}
 			if (iy > 30 && InclAS_ANCprov == 1){
 				AdjPreg15to19.out[CurrSim - 1][iy] = 1.0 / (1.0 + (1.0 / (PrevPregnant[0][iy] *
-					pow(FractionRecentF[0][iy], RecencyBiasANC)) - 1.0) * exp(-ANCbiasTemp));
+					pow(FractionRecentF[0][iy], RecencyBiasANC)) - 1.0) * fast_exp(-ANCbiasTemp));
 				AdjPreg20to24.out[CurrSim - 1][iy] = 1.0 / (1.0 + (1.0 / (PrevPregnant[1][iy] *
-					pow(FractionRecentF[1][iy], RecencyBiasANC)) - 1.0) * exp(-ANCbiasTemp));
+					pow(FractionRecentF[1][iy], RecencyBiasANC)) - 1.0) * fast_exp(-ANCbiasTemp));
 				AdjPreg25to29.out[CurrSim - 1][iy] = 1.0 / (1.0 + (1.0 / (PrevPregnant[2][iy] *
-					pow(FractionRecentF[2][iy], RecencyBiasANC)) - 1.0) * exp(-ANCbiasTemp));
+					pow(FractionRecentF[2][iy], RecencyBiasANC)) - 1.0) * fast_exp(-ANCbiasTemp));
 				AdjPreg30to34.out[CurrSim - 1][iy] = 1.0 / (1.0 + (1.0 / (PrevPregnant[3][iy] *
-					pow(FractionRecentF[3][iy], RecencyBiasANC)) - 1.0) * exp(-ANCbiasTemp));
+					pow(FractionRecentF[3][iy], RecencyBiasANC)) - 1.0) * fast_exp(-ANCbiasTemp));
 				AdjPreg35to39.out[CurrSim - 1][iy] = 1.0 / (1.0 + (1.0 / (PrevPregnant[4][iy] *
-					pow(FractionRecentF[4][iy], RecencyBiasANC)) - 1.0) * exp(-ANCbiasTemp));
+					pow(FractionRecentF[4][iy], RecencyBiasANC)) - 1.0) * fast_exp(-ANCbiasTemp));
 				AdjPreg15to49.out[CurrSim - 1][iy] = 0.0;
 				for (ia = 0; ia < 6; ia++){
 					AdjPreg15to49.out[CurrSim - 1][iy] += ANCageWeights[ia] / (1.0 + (1.0 / (PrevPregnant[ia][iy] *
-						pow(FractionRecentF[ia][iy], RecencyBiasANC)) - 1.0) * exp(-ANCbiasTemp));
+						pow(FractionRecentF[ia][iy], RecencyBiasANC)) - 1.0) * fast_exp(-ANCbiasTemp));
 				}
 			}
 		}
@@ -15064,7 +15090,7 @@ double CalcMortLikelihoodP()
 				complete0 += (log(complete1) * pow(1.0 * iy / 7.0, 0.75) - log(RecordedDeathsP[ia][iy][ig] /
 					ModelDeathsP[ia][iy][ig])) * (1.0 - pow(1.0 * iy / 7.0, 0.75));
 			}
-			complete0 = exp(-complete0 / temp1);
+			complete0 = fast_exp(-complete0 / temp1);
 			if (complete0 > complete1){ complete0 = complete1; }
 			for (iy = 0; iy < 7; iy++){
 				PaedCompleteness[ia][iy][ig] = complete0 * pow(complete0/complete1,
@@ -15146,16 +15172,16 @@ double CalcHCTlogL()
 		for(ig=0; ig<2; ig++){
 			for(ih=0; ih<2; ih++){
 				/*ModelTested05[ia][ig][ih] = 1.0/(1.0 - (1.0 - (1.0/ModelTested05[ia][ig][ih])) *
-					exp(-HCTbias[ih]));
+					fast_exp(-HCTbias[ih]));
 				ModelTested08[ia][ig][ih] = 1.0/(1.0 - (1.0 - (1.0/ModelTested08[ia][ig][ih])) *
-					exp(-HCTbias[ih]));
+					fast_exp(-HCTbias[ih]));
 				ModelTested12[ia][ig][ih] = 1.0/(1.0 - (1.0 - (1.0/ModelTested12[ia][ig][ih])) *
-					exp(-HCTbias[ih]));
+					fast_exp(-HCTbias[ih]));
 				ModelTested17[ia][ig][ih] = 1.0 / (1.0 - (1.0 - (1.0 / ModelTested17[ia][ig][ih])) *
-					exp(-HCTbias[ih]));
+					fast_exp(-HCTbias[ih]));
 				if (ia < 4){
 					ModelTested16[ia][ig][ih] = 1.0 / (1.0 - (1.0 - (1.0 / ModelTested16[ia][ig][ih])) *
-						exp(-HCTbias[ih]));
+						fast_exp(-HCTbias[ih]));
 				}*/
 				ModelTested05[ia][ig][ih] = ModelTested05[ia][ig][ih] * SeTestingHistory[ih] +
 					(1.0 - ModelTested05[ia][ig][ih]) * (1.0 - SpTestingHistory);
@@ -15368,7 +15394,7 @@ double CalcAIDStrendLogL()
 	if(FixedUncertainty==1){
 		for(iy=0; iy<5; iy++){
 			NewAIDSdiagTrend.out[CurrSim-1][iy] = OIsDiagnosedByYr[iy] *
-				exp(ReportingBias);
+				fast_exp(ReportingBias);
 		}
 	}
 
@@ -15420,9 +15446,9 @@ double CalcAIDSageLogL()
 	if(FixedUncertainty==1){
 		for(ia=0; ia<10; ia++){
 			NewAIDSdiagAge.out[CurrSim-1][ia] = OIsDiagnosedProfile[ia][0] *
-				exp(ReportingBias);
+				fast_exp(ReportingBias);
 			NewAIDSdiagAge.out[CurrSim-1][ia+10] = OIsDiagnosedProfile[ia][1] *
-				exp(ReportingBias);
+				fast_exp(ReportingBias);
 		}
 	}
 
@@ -16238,7 +16264,7 @@ void SimulateParameters()
 	if (InclPriors[99][0] == 1){
 		TransmFSW[1] = SamplePrior(99) / RelInfecRiskST[0][0][1];
 		if (InclPriors[109][0] == 0){
-			RRclientToFSW1985 = 27.0 * exp(-770.8 * TransmFSW[1] * RelInfecRiskST[0][0][1]);
+			RRclientToFSW1985 = 27.0 * fast_exp(-770.8 * TransmFSW[1] * RelInfecRiskST[0][0][1]);
 		}
 	}
 	if (InclPriors[100][0] == 1){
@@ -16530,12 +16556,12 @@ void GetAnnNewART()
 	if (CalibARTtotalsP == 1){
 		for (ib = 0; ib < 10; ib++){
 			if (InclPriors[ib + 78][0] == 1 && (2000 + ib * 2) <= InterpolationStart){
-				NumStartingART_P[15 + ib * 2] = exp(BsplineCoefP[ib]);
+				NumStartingART_P[15 + ib * 2] = fast_exp(BsplineCoefP[ib]);
 			}
 		}
 		for (ib = 1; ib < 10; ib++){
 			if (InclPriors[ib + 78][0] == 1 && (1999 + ib * 2) <= InterpolationStart){
-				NumStartingART_P[14 + ib * 2] = exp(0.5*(BsplineCoefP[ib - 1] +
+				NumStartingART_P[14 + ib * 2] = fast_exp(0.5*(BsplineCoefP[ib - 1] +
 					BsplineCoefP[ib]));
 			}
 		}
@@ -16545,7 +16571,7 @@ void GetAnnNewART()
 	if (CalibARTtotals == 1){
 		for (ib = 0; ib < 10; ib++){
 			if (InclPriors[ib + 68][0] == 1 && (2000 + ib * 2) <= ARTdataYr){
-				AdultsStarting = exp(BsplineCoef[ib]) - NumStartingART_P[15 + ib * 2];
+				AdultsStarting = fast_exp(BsplineCoef[ib]) - NumStartingART_P[15 + ib * 2];
 				if (AdultsStarting < 0.0){ AdultsStarting = 0.0; }
 				NumStartingART_M[15 + ib * 2] = AdultsStarting * MalePropnART[15 + ib * 2];
 				NumStartingART_F[15 + ib * 2] = AdultsStarting * (1.0 - MalePropnART[15 + ib * 2]);
@@ -16553,7 +16579,7 @@ void GetAnnNewART()
 		}
 		for (ib = 1; ib < 10; ib++){
 			if (InclPriors[ib + 68][0] == 1 && (1999 + ib * 2) <= ARTdataYr){
-				AdultsStarting = exp(0.5*(BsplineCoef[ib - 1] + BsplineCoef[ib])) -
+				AdultsStarting = fast_exp(0.5*(BsplineCoef[ib - 1] + BsplineCoef[ib])) -
 					NumStartingART_P[14 + ib * 2];
 				if (AdultsStarting < 0.0){ AdultsStarting = 0.0; }
 				NumStartingART_M[14 + ib * 2] = AdultsStarting * MalePropnART[14 + ib * 2];
@@ -16680,7 +16706,7 @@ void GenerateSample()
 			MaxLogL = LogL.out[i][0];}
 	}
 	for(i=0; i<InitSample; i++){
-		CumTotL[i+1] = CumTotL[i] + exp(LogL.out[i][0] - MaxLogL);}
+		CumTotL[i+1] = CumTotL[i] + fast_exp(LogL.out[i][0] - MaxLogL);}
 
 	// Generate random variables from the uniform (0, 1) distribution
 	int seed = time(0);
@@ -17876,7 +17902,7 @@ void runIMIS(double CumSteps)
 				MaxLogLxWeight = LogLxWeight[k];}
 		}
 		for(k=0; k<InitSample + i * StepSample; k++){
-			weights[k] = exp(LogLxWeight[k] - MaxLogLxWeight);
+			weights[k] = fast_exp(LogLxWeight[k] - MaxLogLxWeight);
 			sumweights += weights[k];
 		}
 		for(k=0; k<InitSample + i * StepSample; k++){
@@ -17969,7 +17995,7 @@ void runIMIS(double CumSteps)
 	for(i=0; i<totsim; i++){
 		//CumLxWeight[i+1] = CumLxWeight[i] + exp(LogLxWeight[i] - MaxLogLxWeight) *
 		//	(1.0 - ARTerrorHistory[i]);
-		CumLxWeight[i + 1] = CumLxWeight[i] + exp(LogLxWeight[i] - MaxLogLxWeight);
+		CumLxWeight[i + 1] = CumLxWeight[i] + fast_exp(LogLxWeight[i] - MaxLogLxWeight);
 	}
 
 	// Generate random variables from the uniform (0, 1) distribution
@@ -17994,9 +18020,9 @@ void runIMIS(double CumSteps)
 	for(i=0; i<ResampleSize; i++){
 		for(j=0; j<ModelParameters.columns; j++){
 			if(PriorTypes[j]==0){
-				ModelParameters.out[i][j] = 1.0/(1.0 + exp(-RandomParameterIMIS[j][SampleID[i]]));}
+				ModelParameters.out[i][j] = 1.0/(1.0 + fast_exp(-RandomParameterIMIS[j][SampleID[i]]));}
 			else if(PriorTypes[j]==1){
-				ModelParameters.out[i][j] = exp(RandomParameterIMIS[j][SampleID[i]]);}
+				ModelParameters.out[i][j] = fast_exp(RandomParameterIMIS[j][SampleID[i]]);}
 			else{
 				ModelParameters.out[i][j] = RandomParameterIMIS[j][SampleID[i]];}
 		}
@@ -18156,8 +18182,8 @@ void OneIMISstep(double CumSteps)
 			PriorDensity2 = 0.0;
 			for(k=0; k<MCMCdim; k++){
 				MultNorm[k] = RandomParameterIMIS[k][i];
-				if(PriorTypes[k]==0){TransfNorm[k] = 1.0/(1.0 + exp(-MultNorm[k]));}
-				else if(PriorTypes[k]==1){TransfNorm[k] = exp(MultNorm[k]);}
+				if(PriorTypes[k]==0){TransfNorm[k] = 1.0/(1.0 + fast_exp(-MultNorm[k]));}
+				else if(PriorTypes[k]==1){TransfNorm[k] = fast_exp(MultNorm[k]);}
 				else{TransfNorm[k] = MultNorm[k];}
 			}
 			for(j=1; j<=CurrIMISstep; j++){
@@ -18210,9 +18236,9 @@ void OneIMISstep(double CumSteps)
 				}
 			}
 			if (ImportanceSamplingStep1 == 0){ denominator = 1.0 * InitSample / Nk; }
-			else{ denominator = exp(PriorDensity2 - PriorDensity) * InitSample / Nk; }
+			else{ denominator = fast_exp(PriorDensity2 - PriorDensity) * InitSample / Nk; }
 			for(j=1; j<=CurrIMISstep; j++){
-				denominator += exp(SamplingDensity[j] - PriorDensity) * StepSample/Nk;}
+				denominator += fast_exp(SamplingDensity[j] - PriorDensity) * StepSample/Nk;}
 			LogLxWeight[i] = RandomParameterIMIS[MCMCdim][i] - log(denominator);
 			// Check that LogLxWeight value is reasonable
 			if(LogLxWeight[i] > 0.0 || LogLxWeight[i] <= 0.0){
@@ -18264,9 +18290,9 @@ void SimulateParameters_IMIS()
 			RandomParameterIMIS[i][offset] = MultNorm[i];
 			// Transform the multivariate normal values back to the original scale
 			if(PriorTypes[i]==0){ // Beta prior
-				MultNorm[i] = 1.0/(1.0 + exp(-MultNorm[i]));}
+				MultNorm[i] = 1.0/(1.0 + fast_exp(-MultNorm[i]));}
 			if(PriorTypes[i]==1){ // Gamma prior
-				MultNorm[i] = exp(MultNorm[i]);}
+				MultNorm[i] = fast_exp(MultNorm[i]);}
 			// No adjustment necessary if the prior is normal
 			ModelParameters.out[CurrSim-1][i] = MultNorm[i];
 		}
@@ -18570,7 +18596,7 @@ void SimulateParameters_IMIS()
 	if (InclPriors[99][0] == 1){
 		TransmFSW[1] = GetParameter(99) / RelInfecRiskST[0][0][1];
 		if (InclPriors[109][0] == 0){
-			RRclientToFSW1985 = 27.0 * exp(-770.8 * TransmFSW[1] * RelInfecRiskST[0][0][1]);
+			RRclientToFSW1985 = 27.0 * fast_exp(-770.8 * TransmFSW[1] * RelInfecRiskST[0][0][1]);
 		}
 	}
 	if (InclPriors[100][0] == 1){

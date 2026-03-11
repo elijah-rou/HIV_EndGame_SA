@@ -41,19 +41,51 @@ and ProbTransm arrays are extracted into contiguous local buffers at function en
 well with `-O3 -march=native -ffast-math` (2281 NEON FMA instructions without manual SIMD).
 The dominant bottleneck remains `exp()` at 41% of runtime, which SIMD does not address.
 
-## Cumulative Optimization Results (ResampleSize=100, 10-core M1 Pro)
+### Fast exp() LUT (`--fast-exp`)
 
-Each row adds one optimization on top of the previous:
+exp() accounts for 41% of per-iteration runtime (~473 calls per simulation step).
+Replaced all `exp()` calls with `fast_exp()`, a drop-in function that dispatches to
+a lookup table with interpolation when `--fast-exp` is specified.
 
-| # | Optimization Applied | Wall Time (s) | Step Uplift | Cumulative Uplift | % Reduction from Baseline |
-|---|---------------------|---------------|-------------|-------------------|---------------------------|
-| 0 | Baseline: serial, `-O3 -march=native` | ~222 | -- | 1.0x | 0% |
-| 1 | + LTO (`-flto`) | ~190 (est.) | 1.17x | 1.17x | 14% |
-| 2 | + ffast-math (`-ffast-math`) | 135 | 1.41x | 1.6x | 39% |
-| 3 | + fork parallelism (`--parallel=10`) | **26.5** | 5.1x | **8.4x** | **88%** |
-| 4 | + SIMD dot products (`--simd`) | ~26.0 (est.) | 1.02x | **8.5x** | **88%** |
+Two modes, each with its own table:
+- **Hermite** (`--fast-exp=hermite`): 8K entries (64KB), cubic Hermite interpolation.
+  ~1e-12 per-call accuracy. 168/187 golden ref exact matches, max model error ~1e-5.
+- **Linear** (`--fast-exp=linear`): 4M entries (32MB), linear interpolation.
+  Fewer arithmetic ops per lookup. 25/187 exact matches, max model error ~1e-5.
+  Speed is flat regardless of table size (bench_exp_sizes confirms), so the large
+  table buys accuracy for free.
 
-Per-iteration cost: **0.26s** (fully optimized) vs **2.2s** (baseline)
+| Mode | Per-iter (ms) | Speedup vs std::exp | Golden Exact | Max Model Error |
+|------|--------------|--------------------:|-------------|-----------------|
+| Baseline (std::exp) | 2.11 | 1.0x | 183/187 | -- |
+| Hermite (8K, 64KB) | 1.91 | 1.10x | 168/187 | ~1e-5 |
+| Linear (4M, 32MB) | 1.54 | 1.37x | 25/187 | ~1e-5 |
+| Linear + SIMD | 1.48 | 1.42x | -- | ~1e-5 |
+
+## Cumulative Optimization Results (ResampleSize=2, single-core M1 Pro)
+
+Each row adds one optimization on top of the previous. Times are wall-clock
+for ResampleSize=2 (the default), measured with `time`.
+
+| # | Optimization Applied | Wall Time (s) | Step Uplift | Cumulative Uplift |
+|---|---------------------|---------------|-------------|-------------------|
+| 0 | Baseline: `-O3 -march=native` | 4.33 | -- | 1.0x |
+| 1 | + LTO (`-flto`) | ~3.70 (est.) | 1.17x | 1.17x |
+| 2 | + ffast-math (`-ffast-math`) | 3.33 | 1.11x | 1.30x |
+| 3 | + SIMD dot products (`--simd`) | ~3.27 (est.) | 1.02x | 1.32x |
+| 4 | + fast exp Hermite (`--fast-exp=hermite`) | 3.82 | 1.10x | -- |
+| 4a | + fast exp linear (`--fast-exp=linear`) | 3.08 | 1.37x | 1.41x |
+| 5 | + SIMD + fast exp linear | **2.96** | -- | **1.46x** |
+
+With parallelism (ResampleSize=100, 10 workers):
+
+| # | Optimization Applied | Wall Time (s) | Cumulative Uplift |
+|---|---------------------|---------------|-------------------|
+| 0 | Baseline: serial, `-O3 -march=native` | ~222 | 1.0x |
+| 3 | + LTO + ffast-math + parallel=10 | **26.5** | **8.4x** |
+| 5 | + all opts (parallel + simd + fast-exp=linear) | ~19 (est.) | **~12x** |
+
+Per-iteration cost: **1.48s** (all single-core opts) vs **2.17s** (baseline) = 1.46x
 
 ## Scaling Measurements
 
@@ -77,6 +109,11 @@ Per-iteration cost: **0.26s** (fully optimized) vs **2.2s** (baseline)
 # With SIMD dot products
 ./thembisa --simd
 
+# Fast exp via LUT (linear is fastest, hermite is most accurate)
+./thembisa --fast-exp=linear
+./thembisa --fast-exp=hermite
+./thembisa --fast-exp          # defaults to linear
+
 # Parallel -- auto-detect all logical cores on this machine
 ./thembisa --parallel
 
@@ -84,7 +121,7 @@ Per-iteration cost: **0.26s** (fully optimized) vs **2.2s** (baseline)
 ./thembisa --parallel=N
 
 # All optimizations
-./thembisa --parallel --simd
+./thembisa --parallel --simd --fast-exp=linear
 ```
 
 Workers are clamped to ResampleSize (no point having more workers than iterations).
@@ -93,6 +130,6 @@ Supported on macOS and Linux (uses fork + POSIX sysconf for core detection).
 ## Build
 
 ```
-clang++ -std=c++14 -O3 -march=native -flto -ffast-math -DNDEBUG -Wno-everything -Dint32=int32_t \
+clang++ -std=c++14 -O3 -march=native -flto -ffast-math \
     -o thembisa THEMBISA.cpp StatFunctions.cpp mersenne.cpp
 ```

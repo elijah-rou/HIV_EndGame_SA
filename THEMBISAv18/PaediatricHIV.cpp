@@ -2006,7 +2006,7 @@ void SimulateParameters()
 	bound = 0.0;
 
 	if(FixedUncertainty==0){
-		int32 seed = time(0) + CurrSim + InitSample;
+		int32_t seed = time(0) + CurrSim + InitSample;
 		CRandomMersenne rg(seed);
 		for(i=0; i<RandomUniform.columns; i++){
 			r[i] = rg.Random();
@@ -2263,7 +2263,7 @@ void GenerateSample()
 		CumTotL[i+1] = CumTotL[i] + exp(LogL.out[i][0] - MaxLogL);}
 	
 	// Generate random variables from the uniform (0, 1) distribution
-	int32 seed = time(0);
+	int32_t seed = time(0);
 	CRandomMersenne rg(seed);
 	for(i=0; i<ResampleSize; i++){
 		r[i] = rg.Random();}
@@ -2666,7 +2666,7 @@ void runIMIS()
 		CumLxWeight[i+1] = CumLxWeight[i] + exp(LogLxWeight[i] - MaxLogLxWeight);}
 	
 	// Generate random variables from the uniform (0, 1) distribution
-	int32 seed = time(0);
+	int32_t seed = time(0);
 	CRandomMersenne rg(seed);
 	for(i=0; i<ResampleSize; i++){
 		r[i] = rg.Random();}
@@ -2898,7 +2898,7 @@ void SimulateParameters_IMIS()
 
 	if(FixedUncertainty==0){
 		offset = InitSample + (CurrIMISstep - 1) * StepSample + CurrSim - 1;
-		int32 seed = time(0) + CurrSim + CurrIMISstep * StepSample;
+		int32_t seed = time(0) + CurrSim + CurrIMISstep * StepSample;
 		CRandomMersenne rg(seed);
 		for(i=0; i<MCMCdim; i++){
 			r[i] = rg.Random();}
