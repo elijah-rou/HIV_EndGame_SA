@@ -8,8 +8,11 @@
 #include "THEMBISA.h"
 #include "StatFunctions.h"
 #include "randomc.h"
+#include "SIMDKernels.h"
 #include <time.h>
 #include <cstdlib>
+
+int use_simd = 0;
 //#include <omp.h>
 
 // Parallel execution support
@@ -31,7 +34,7 @@ int main(int argc, char* argv[])
 	clock_t start, finish;
 	double elapsed_time;
 
-	// Parse --parallel=N flag
+	// Parse CLI flags
 	int parallel_workers = 1;
 	for (int a = 1; a < argc; a++) {
 		if (std::strncmp(argv[a], "--parallel=", 11) == 0) {
@@ -41,6 +44,8 @@ int main(int argc, char* argv[])
 			// Auto-detect logical core count
 			long ncpu = sysconf(_SC_NPROCESSORS_ONLN);
 			parallel_workers = (ncpu > 1) ? (int)ncpu : 4;
+		} else if (std::strcmp(argv[a], "--simd") == 0) {
+			use_simd = 1;
 		}
 	}
 
@@ -1267,6 +1272,26 @@ void Adult::UpdateProbTransmSW()
 		TransmFSWtoM[ib] = Temp3[ib]/Temp1;}
 }
 
+// Copy strided AgePref arrays into contiguous, padded shadow arrays for SIMD
+void TransposeAgePref()
+{
+	for (int ia = 0; ia < 81; ia++) {
+		for (int ib = 0; ib < 81; ib++) {
+			AgePrefST_M[ia][ib] = AgePrefST[ia][ib][0];
+			AgePrefST_F[ia][ib] = AgePrefST[ia][ib][1];
+			AgePrefLT_M[ia][ib] = AgePrefLT[ia][ib][0];
+			AgePrefLT_F[ia][ib] = AgePrefLT[ia][ib][1];
+			AgePrefMSM_P[ia][ib] = AgePrefMSM[ia][ib];
+		}
+		// Zero padding elements for safe wide loads
+		AgePrefST_M[ia][81] = 0.0; AgePrefST_M[ia][82] = 0.0; AgePrefST_M[ia][83] = 0.0;
+		AgePrefST_F[ia][81] = 0.0; AgePrefST_F[ia][82] = 0.0; AgePrefST_F[ia][83] = 0.0;
+		AgePrefLT_M[ia][81] = 0.0; AgePrefLT_M[ia][82] = 0.0; AgePrefLT_M[ia][83] = 0.0;
+		AgePrefLT_F[ia][81] = 0.0; AgePrefLT_F[ia][82] = 0.0; AgePrefLT_F[ia][83] = 0.0;
+		AgePrefMSM_P[ia][81] = 0.0; AgePrefMSM_P[ia][82] = 0.0; AgePrefMSM_P[ia][83] = 0.0;
+	}
+}
+
 void Adult::UpdateProbAcqM(int group)
 {
 	int ia, ib, offset, offsetLT, offsetMSM;
@@ -1280,6 +1305,76 @@ void Adult::UpdateProbAcqM(int group)
 	FromFSW = 0.0;
 	FromMSM = 0.0;
 
+	if (use_simd) {
+		// Extract column vectors into contiguous padded arrays for SIMD
+		double col_TransmFtoM[84];
+		double col_ProbTransmST[84];
+		for (ib = 0; ib < 81; ib++) {
+			col_TransmFtoM[ib] = TransmFtoM_ST[ib][offset];
+			col_ProbTransmST[ib] = FL_ST.ProbTransm[ib][offset];
+		}
+		col_TransmFtoM[81] = 0.0; col_TransmFtoM[82] = 0.0; col_TransmFtoM[83] = 0.0;
+		col_ProbTransmST[81] = 0.0; col_ProbTransmST[82] = 0.0; col_ProbTransmST[83] = 0.0;
+
+		double col_ProbTransmLT[84];
+		if (MarriedInd == 1) {
+			const double (*LTsrc)[12];
+			if (Risk == 1 && SpouseRisk == 1) LTsrc = FH_LTH.ProbTransm;
+			else if (Risk == 1 && SpouseRisk == 2) LTsrc = FL_LTH.ProbTransm;
+			else if (Risk == 2 && SpouseRisk == 1) LTsrc = FH_LTL.ProbTransm;
+			else LTsrc = FL_LTL.ProbTransm;
+			for (ib = 0; ib < 81; ib++) col_ProbTransmLT[ib] = LTsrc[ib][offsetLT];
+			col_ProbTransmLT[81] = 0.0; col_ProbTransmLT[82] = 0.0; col_ProbTransmLT[83] = 0.0;
+		}
+
+		double col_MtoM1[84], col_MtoM2[84];
+		if (MSMind == 1 && MarriedInd == 0) {
+			for (ib = 0; ib < 81; ib++) {
+				col_MtoM1[ib] = TransmMtoM_ST[ib][offsetMSM];
+				col_MtoM2[ib] = TransmMtoM_ST[ib][offsetMSM + 4];
+			}
+			col_MtoM1[81] = 0.0; col_MtoM1[82] = 0.0; col_MtoM1[83] = 0.0;
+			col_MtoM2[81] = 0.0; col_MtoM2[82] = 0.0; col_MtoM2[83] = 0.0;
+		}
+
+		for(ia=0; ia<81; ia++){
+			if(Risk==1 || MarriedInd==0){
+				dot81_paired_simd(AgePrefST_M[ia], col_TransmFtoM, col_ProbTransmST, Temp1, Temp2);
+				if (MSMind == 0){
+					FromST = (PartnerAcqM[ia] / 12.0) * (CurrSThigh[0][Risk - 1] * Temp1 +
+						(1.0 - CurrSThigh[0][Risk - 1]) * Temp2);
+				}
+				else{
+					FromST = (PartnerAcqM[ia] / 12.0) * (1.0 - MSMpartnersM[ia]) *
+						(CurrSThigh[0][Risk - 1] * Temp1 + (1.0 - CurrSThigh[0][Risk - 1]) * Temp2);
+				}
+				if(Risk==2){
+					FromST *= RRpartnerLow[0];}
+				if(Risk==1 && MarriedInd==1){
+					FromST *= RRpartnerMarried[0];}
+			}
+			if(MarriedInd==1){
+				FromLT = dot81_simd(AgePrefLT_M[ia], col_ProbTransmLT);
+			}
+			if(Risk==1 && MSMind==0){
+				FromFSW = (FSWcontactRate[ia]/12.0) * TransmFSWtoM[CircInd*2+group];
+				if(MarriedInd==1){
+					FromFSW *= FSWcontactMarried;}
+			}
+			if (MSMind == 1 && MarriedInd == 0){
+				dot81_paired_simd(AgePrefMSM_P[ia], col_MtoM1, col_MtoM2, Temp1, Temp2);
+				FromMSM = (PartnerAcqM[ia] / 12.0) * MSMpartnersM[ia] *
+					(CurrSThighMSM[Risk - 1] * Temp1 + (1.0 - CurrSThighMSM[Risk - 1]) * Temp2);
+				if (Risk == 2){
+					FromMSM *= RRpartnerLow[0];
+				}
+			}
+			ProbHIVacq[ia][group] = 1.0 - exp(-(FromST + FromLT + FromFSW + FromMSM) * EctopyFactor[ia][0]);
+		}
+		return;
+	}
+
+	// Scalar path (default)
 	for(ia=0; ia<81; ia++){
 		// Transmission from ST partners
 		if(Risk==1 || MarriedInd==0){
@@ -1358,30 +1453,64 @@ void Adult::UpdateProbAcqF(int group)
 	FromST = 0.0;
 	FromLT = 0.0;
 
-	for(ia=0; ia<81; ia++){
-		// Transmission from ST partners
-		if(FSWind==0 && (Risk==1 || MarriedInd==0)){
-			Temp1 = 0.0;
-			Temp2 = 0.0;
-			for(ib=0; ib<81; ib++){
-				Temp1 += AgePrefST[ia][ib][1] * TransmMtoF_ST[ib][offset1];
-				Temp2 += AgePrefST[ia][ib][1] * TransmMtoF_ST[ib][offset2];
+	if (use_simd) {
+		// Extract column vectors into contiguous padded arrays for SIMD
+		double col_MtoF1[84], col_MtoF2[84];
+		for (ib = 0; ib < 81; ib++) {
+			col_MtoF1[ib] = TransmMtoF_ST[ib][offset1];
+			col_MtoF2[ib] = TransmMtoF_ST[ib][offset2];
+		}
+		col_MtoF1[81] = 0.0; col_MtoF1[82] = 0.0; col_MtoF1[83] = 0.0;
+		col_MtoF2[81] = 0.0; col_MtoF2[82] = 0.0; col_MtoF2[83] = 0.0;
+
+		double col_MtoF_LT[84];
+		if (MarriedInd == 1) {
+			for (ib = 0; ib < 81; ib++) col_MtoF_LT[ib] = TransmMtoF_LT[ib][offsetLT];
+			col_MtoF_LT[81] = 0.0; col_MtoF_LT[82] = 0.0; col_MtoF_LT[83] = 0.0;
+		}
+
+		for(ia=0; ia<81; ia++){
+			if(FSWind==0 && (Risk==1 || MarriedInd==0)){
+				dot81_paired_simd(AgePrefST_F[ia], col_MtoF1, col_MtoF2, Temp1, Temp2);
+				FromST = PartnerRate20F * (PartnerAcqF[ia]/12.0) * (CurrSThigh[1][Risk-1] *
+					Temp1 + (1.0 - CurrSThigh[1][Risk-1]) * Temp2);
+				if(Risk==2){
+					FromST *= RRpartnerLow[1];}
+				if(Risk==1 && MarriedInd==1){
+					FromST *= RRpartnerMarried[1];}
 			}
-			FromST = PartnerRate20F * (PartnerAcqF[ia]/12.0) * (CurrSThigh[1][Risk-1] *
-				Temp1 + (1.0 - CurrSThigh[1][Risk-1]) * Temp2);
-			if(Risk==2){
-				FromST *= RRpartnerLow[1];}
-			if(Risk==1 && MarriedInd==1){
-				FromST *= RRpartnerMarried[1];}
+			if(MarriedInd==1){
+				FromLT = dot81_simd(AgePrefLT_F[ia], col_MtoF_LT);
+			}
+			ProbHIVacq[ia][group] = 1.0 - exp(-(FromST + FromLT) * EctopyFactor[ia][1]);
 		}
-		// Transmission from LT partner
-		if(MarriedInd==1){
-			FromLT = 0.0;
-			for(ib=0; ib<81; ib++){
-				FromLT += AgePrefLT[ia][ib][1] * TransmMtoF_LT[ib][offsetLT];}
+	} else {
+		// Scalar path (default)
+		for(ia=0; ia<81; ia++){
+			// Transmission from ST partners
+			if(FSWind==0 && (Risk==1 || MarriedInd==0)){
+				Temp1 = 0.0;
+				Temp2 = 0.0;
+				for(ib=0; ib<81; ib++){
+					Temp1 += AgePrefST[ia][ib][1] * TransmMtoF_ST[ib][offset1];
+					Temp2 += AgePrefST[ia][ib][1] * TransmMtoF_ST[ib][offset2];
+				}
+				FromST = PartnerRate20F * (PartnerAcqF[ia]/12.0) * (CurrSThigh[1][Risk-1] *
+					Temp1 + (1.0 - CurrSThigh[1][Risk-1]) * Temp2);
+				if(Risk==2){
+					FromST *= RRpartnerLow[1];}
+				if(Risk==1 && MarriedInd==1){
+					FromST *= RRpartnerMarried[1];}
+			}
+			// Transmission from LT partner
+			if(MarriedInd==1){
+				FromLT = 0.0;
+				for(ib=0; ib<81; ib++){
+					FromLT += AgePrefLT[ia][ib][1] * TransmMtoF_LT[ib][offsetLT];}
+			}
+			// Combining transmission from ST and LT sources
+			ProbHIVacq[ia][group] = 1.0 - exp(-(FromST + FromLT) * EctopyFactor[ia][1]);
 		}
-		// Combining transmission from ST and LT sources
-		ProbHIVacq[ia][group] = 1.0 - exp(-(FromST + FromLT) * EctopyFactor[ia][1]);
 	}
 
 	if(FSWind==1){
@@ -4977,6 +5106,7 @@ void SetInitSexActivity()
 
 	// Calculate male rate of ST partnership formation and age prefs
 	UpdatePartnerAcqM();
+	TransposeAgePref();
 
 	// Get probabilities of sexual debut by age
 	for(ig=0; ig<2; ig++){
@@ -13466,6 +13596,7 @@ void OneYear()
 	// Temporarily changing placement of functions called monthly
 	UpdateAgePrefsF();
 	UpdatePartnerAcqM();
+	TransposeAgePref();
 	UpdateMixingST();
 	UpdateARTmort();
 	SetCD4byARTdur();
@@ -13496,6 +13627,7 @@ void OneYear()
 	ResultsAtEndOfYr();
 	UpdateAgePrefsF();
 	UpdatePartnerAcqM();
+	TransposeAgePref();
 	UpdateCircProb();
 	UpdateMigration();
 	GetMarriageAndDivorceRates();

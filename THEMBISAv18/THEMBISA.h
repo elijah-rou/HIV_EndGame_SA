@@ -590,6 +590,18 @@ double ProbDivorceOrWidowF[76][2][2]; // Prob woman of age x (1st index) in risk
 double GammaParametersMSM[81][2]; // Alpha and beta parameters for MSM partner age prefs
 double AgePrefMSM[81][81]; // Proportion of MSM partners in different age groups
 
+// SIMD shadow arrays: contiguous layouts padded to 84 for safe wide loads.
+// AgePrefST/LT have stride-2 access ([ia][ib][sex]); these extract one sex
+// into a contiguous [81][84] array. AgePrefMSM is already contiguous but
+// needs padding.
+double AgePrefST_M[81][84];  // AgePrefST[ia][ib][0]
+double AgePrefST_F[81][84];  // AgePrefST[ia][ib][1]
+double AgePrefLT_M[81][84];  // AgePrefLT[ia][ib][0]
+double AgePrefLT_F[81][84];  // AgePrefLT[ia][ib][1]
+double AgePrefMSM_P[81][84]; // AgePrefMSM[ia][ib], padded
+
+void TransposeAgePref(); // Populate shadow arrays from originals
+
 //============================================================================
 // Parameters and arrays in the 'Mixing' sheet
 //============================================================================
