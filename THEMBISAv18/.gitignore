@@ -1,6 +1,9 @@
 # Compiled binaries
 thembisa_*
 thembisa
+bench_exp
+bench_exp_sizes
+bench_exp_model
 
 # Debug symbols
 *.dSYM/
