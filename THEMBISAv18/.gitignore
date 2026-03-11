@@ -1,0 +1,17 @@
+# Compiled binaries
+thembisa_*
+thembisa
+
+# Debug symbols
+*.dSYM/
+
+# Profiling data
+*.profdata
+*.profraw
+
+# CMake build directories
+build/
+build_debug/
+
+# Tool databases
+.parry-guard.redb

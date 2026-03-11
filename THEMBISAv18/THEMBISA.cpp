@@ -12,15 +12,45 @@
 #include <cstdlib>
 //#include <omp.h>
 
-int main()
+// Parallel execution support
+#if defined(__APPLE__) || defined(__linux__)
+#include <unistd.h>
+#include <sys/wait.h>
+#include <sys/stat.h>
+#include <dirent.h>
+#include <vector>
+#include <sstream>
+#define PARALLEL_SUPPORTED 1
+#else
+#define PARALLEL_SUPPORTED 0
+#endif
+
+int main(int argc, char* argv[])
 {
 	int iy;
 	clock_t start, finish;
 	double elapsed_time;
 
+	// Parse --parallel=N flag
+	int parallel_workers = 1;
+	for (int a = 1; a < argc; a++) {
+		if (std::strncmp(argv[a], "--parallel=", 11) == 0) {
+			parallel_workers = std::atoi(argv[a] + 11);
+			if (parallel_workers < 1) parallel_workers = 1;
+		} else if (std::strcmp(argv[a], "--parallel") == 0) {
+			// Auto-detect logical core count
+			long ncpu = sysconf(_SC_NPROCESSORS_ONLN);
+			parallel_workers = (ncpu > 1) ? (int)ncpu : 4;
+		}
+	}
+
 	start = clock();
-	//GenerateSample(); // Not yet updated in THEMBISA
-	RunSample();	// Remember to set FixedUncertainty = 1 before running this function
+
+	if (parallel_workers > 1) {
+		RunSampleParallel(parallel_workers);
+	} else {
+		RunSample();
+	}
 	//runIMIS(0);
 	//MaximizeLikelihood(0.0000001, "InitialSimplex.txt", "FinalSimplex.txt");
 	/*ReadAllFiles();
@@ -16633,6 +16663,11 @@ void RunSample()
 			std::cout<<"Completed simulation "<<CurrSim<<std::endl;}
 	}
 
+	WriteAllOutputs();
+}
+
+void WriteAllOutputs()
+{
 	// Write prevalence outputs to text files
 	// PrevPreg15to49.RecordSample("PrevPreg15to49.txt");
     // PrevPreg15to19.RecordSample("PrevPreg15to19.txt");
@@ -17044,6 +17079,258 @@ void RunSample()
 	GetAddedOutputs("AddnalOutput.txt");*/
 	GetOutputsByAge("OutputByAge.txt");
 }
+
+// ---------------------------------------------------------------------------
+// Fork-based parallel execution
+// ---------------------------------------------------------------------------
+#if PARALLEL_SUPPORTED
+
+// Merge PostOutputArray files: take row k from child (k % nworkers)
+static void MergePostOutputFile(const std::string& filename,
+                                const std::vector<std::string>& tmpdirs,
+                                int nworkers)
+{
+	std::vector<std::vector<std::string>> all_lines(nworkers);
+	for (int w = 0; w < nworkers; w++) {
+		std::ifstream in(tmpdirs[w] + "/" + filename);
+		std::string line;
+		while (std::getline(in, line)) {
+			all_lines[w].push_back(line);
+		}
+	}
+
+	std::ofstream out(filename);
+	for (int row = 0; row < ResampleSize; row++) {
+		int child = row % nworkers;
+		if (row < (int)all_lines[child].size()) {
+			out << all_lines[child][row] << "\n";
+		}
+	}
+}
+
+// Merge OutputByAge: sum values across children (each child divides by
+// ResampleSize in GetMeans, so summing partial results = correct total mean)
+static void MergeOutputByAgeFile(const std::string& filename,
+                                 const std::vector<std::string>& tmpdirs,
+                                 int nworkers)
+{
+	std::vector<std::vector<std::vector<double>>> all_vals(nworkers);
+	int max_rows = 0, max_cols = 0;
+
+	for (int w = 0; w < nworkers; w++) {
+		std::ifstream in(tmpdirs[w] + "/" + filename);
+		std::string line;
+		while (std::getline(in, line)) {
+			std::vector<double> row_vals;
+			std::istringstream iss(line);
+			std::string token;
+			while (std::getline(iss, token, '\t')) {
+				double v = 0.0;
+				try { v = std::stod(token); } catch (...) {}
+				row_vals.push_back(v);
+			}
+			all_vals[w].push_back(row_vals);
+			if ((int)row_vals.size() > max_cols) max_cols = row_vals.size();
+		}
+		if ((int)all_vals[w].size() > max_rows) max_rows = all_vals[w].size();
+	}
+
+	std::ofstream out(filename);
+	for (int r = 0; r < max_rows; r++) {
+		for (int c = 0; c < max_cols; c++) {
+			double sum = 0.0;
+			for (int w = 0; w < nworkers; w++) {
+				if (r < (int)all_vals[w].size() && c < (int)all_vals[w][r].size()) {
+					sum += all_vals[w][r][c];
+				}
+			}
+			if (sum < 0.0 || sum > 0.0) {
+				out << std::setw(10) << std::right << sum;
+			}
+			out << "\t";
+		}
+		out << "\n";
+	}
+}
+
+// Merge all output files from children into current directory
+static void MergeAllOutputs(const std::vector<std::string>& tmpdirs, int nworkers)
+{
+	DIR* dir = opendir(tmpdirs[0].c_str());
+	if (!dir) return;
+
+	struct dirent* entry;
+	while ((entry = readdir(dir)) != nullptr) {
+		if (entry->d_name[0] == '.') continue;
+		std::string name(entry->d_name);
+
+		if (name == "OutputByAge.txt") {
+			MergeOutputByAgeFile(name, tmpdirs, nworkers);
+		} else {
+			MergePostOutputFile(name, tmpdirs, nworkers);
+		}
+	}
+	closedir(dir);
+}
+
+// Clean up temporary directories
+static void CleanupTmpDirs(const std::vector<std::string>& tmpdirs)
+{
+	for (const auto& tmpdir : tmpdirs) {
+		DIR* dir = opendir(tmpdir.c_str());
+		if (!dir) continue;
+		struct dirent* entry;
+		while ((entry = readdir(dir)) != nullptr) {
+			if (entry->d_name[0] == '.') continue;
+			std::string path = tmpdir + "/" + entry->d_name;
+			unlink(path.c_str());
+		}
+		closedir(dir);
+		rmdir(tmpdir.c_str());
+	}
+}
+
+void RunSampleParallel(int nworkers)
+{
+	std::ifstream file1, file2;
+	int i, c, idum;
+
+	// Clamp workers to ResampleSize (no point having more workers than iterations)
+	if (nworkers > ResampleSize) nworkers = ResampleSize;
+
+	std::cout << "Parallel mode: " << nworkers << " workers for "
+	          << ResampleSize << " iterations" << std::endl;
+
+	// Phase 1: Read input files (same as RunSample)
+	ReadPriors();
+	if (IMISind == 0) {
+		file1.open("RandomUniform.txt");
+		for (i = 0; i < ResampleSize; i++) {
+			file1 >> idum >> idum;
+			for (c = 0; c < RandomUniform.columns; c++) {
+				file1 >> RandomUniform.out[i][c];
+			}
+		}
+		file1.close();
+	} else {
+		file1.open("ModelParameters.txt");
+		for (i = 0; i < ResampleSize; i++) {
+			file1 >> idum >> idum;
+			for (c = 0; c < ModelParameters.columns; c++) {
+				file1 >> ModelParameters.out[i][c];
+			}
+		}
+		file1.close();
+		if (VaryFutureInterventions == 1) {
+			file2.open("FutureInterventions.txt");
+			for (i = 0; i < ResampleSize; i++) {
+				file2 >> idum;
+				for (c = 0; c < 34; c++) {
+					file2 >> FutureInterventions.out[i][c];
+				}
+			}
+			file2.close();
+		}
+	}
+	std::cout << "Read input files" << std::endl;
+
+	// Hoist ReadAllFiles before fork (normally called on first iteration only)
+	ReadAllFiles();
+
+	// Phase 2: Create temp dirs and fork workers
+	std::vector<std::string> tmpdirs(nworkers);
+	pid_t parent_pid = getpid();
+	for (int w = 0; w < nworkers; w++) {
+		char buf[256];
+		snprintf(buf, sizeof(buf), "/tmp/thembisa_%d_%d", parent_pid, w);
+		tmpdirs[w] = buf;
+		mkdir(buf, 0755);
+	}
+
+	std::vector<pid_t> children(nworkers);
+	for (int w = 0; w < nworkers; w++) {
+		pid_t pid = fork();
+		if (pid == 0) {
+			// --- Child process ---
+			chdir(tmpdirs[w].c_str());
+
+			int iy;
+			for (i = 1; i <= ResampleSize; i++) {
+				// Only run iterations assigned to this worker
+				if ((i - 1) % nworkers != w) continue;
+
+				CurrSim = i;
+				CurrYear = StartYear;
+				// ReadAllFiles already called before fork
+				if (IMISind == 0) {
+					SimulateParameters();
+				} else {
+					SimulateParameters_IMIS();
+				}
+				if (VaryFutureInterventions == 1) {
+					SetFutureRollout();
+				}
+				UpdateNonAIDSmort();
+				SetInitialParameters();
+				SetCD4byARTdur();
+				CalcInterruptions();
+				SetActivityByStage();
+				SetInitSexActivity();
+				UpdateMixingST();
+				SetCurrYearParameters();
+				SetFertByStage();
+				SetProgression(0);
+				UpdateARTmort();
+				ARTerrorInd = 0;
+				CurrYear = StartYear - 1;
+				for (iy = 0; iy < ProjectionTerm; iy++) {
+					OneYear();
+				}
+				CalcLikelihood();
+				std::cout << "Worker " << w << " completed simulation " << i << std::endl;
+			}
+
+			// Write output files to temp directory
+			WriteAllOutputs();
+			_exit(0);
+
+		} else if (pid < 0) {
+			std::cerr << "fork() failed for worker " << w << std::endl;
+			// Fall back to serial execution for remaining iterations
+			_exit(1);
+		} else {
+			children[w] = pid;
+		}
+	}
+
+	// Phase 3: Wait for all children
+	bool all_ok = true;
+	for (int w = 0; w < nworkers; w++) {
+		int status;
+		waitpid(children[w], &status, 0);
+		if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+			std::cerr << "Worker " << w << " failed" << std::endl;
+			all_ok = false;
+		}
+	}
+
+	if (!all_ok) {
+		std::cerr << "Parallel execution failed, falling back to serial" << std::endl;
+		CleanupTmpDirs(tmpdirs);
+		RunSample();
+		return;
+	}
+
+	// Phase 4: Merge output files from all workers
+	std::cout << "Merging output files..." << std::endl;
+	MergeAllOutputs(tmpdirs, nworkers);
+
+	// Phase 5: Cleanup
+	CleanupTmpDirs(tmpdirs);
+	std::cout << "Parallel run complete (" << nworkers << " workers)" << std::endl;
+}
+
+#endif // PARALLEL_SUPPORTED
 
 void ReadPriors()
 {

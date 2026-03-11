@@ -2403,7 +2403,7 @@ void ReadPriors()
 	std::ifstream file;
 
 	file.open("Priors.txt");
-	if(file==0)std::cout<<"File open error"<<std::endl;
+	if(!file.is_open())std::cout<<"File open error"<<std::endl;
 	for(ir=0; ir<MCMCdim; ir++){
 		file>>idum>>PriorTypes[ir]>>aParameters[ir]>>bParameters[ir];}
 	file.close();
@@ -2655,7 +2655,7 @@ void runIMIS()
 				}
 			}
 		}
-		std::cout<<"Finished IMIS step "<<i+1<<std::std::endl;
+		std::cout<<"Finished IMIS step "<<i+1<<std::endl;
 	}
 	
 	// Based on the code in the GenerateSample function

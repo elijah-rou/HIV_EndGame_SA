@@ -1426,6 +1426,8 @@ void GetAnnNewART();
 void GetCurrART();
 void GenerateSample(); // Not yet updated in THEMBISA
 void RunSample();
+void WriteAllOutputs();
+void RunSampleParallel(int nworkers);
 
 // IMIS
 
