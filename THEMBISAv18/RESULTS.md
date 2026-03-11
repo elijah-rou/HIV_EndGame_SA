@@ -49,6 +49,11 @@ merges outputs after all children complete.
 - Workers are clamped to ResampleSize (no idle workers)
 - Supported on macOS and Linux via `fork()` + POSIX `sysconf` for core detection
 
+The key benefit is enabling much larger ResampleSize runs in practical time.
+Higher ResampleSize means more Monte Carlo draws, producing tighter confidence
+intervals and more accurate posterior estimates - the simulation quality improves
+with parallelism, not just the speed.
+
 **Result**: 5.1x speedup with 10 workers at ResampleSize=100 (26.5s vs 135s serial).
 Parallel efficiency ~51%, limited by fork/merge overhead and COW page fault costs.
 
