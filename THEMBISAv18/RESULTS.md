@@ -24,8 +24,22 @@ Sampled at -O3 -flto -ffast-math to reflect the optimized baseline per-iteration
 | 1.2% | `pow()` | Math library. |
 
 UpdateProbAcqM + UpdateProbAcqF together account for **25.5%** of per-iteration runtime.
-These are 81-element dot products, well-suited for NEON SIMD (float64x2_t, 2 doubles/cycle).
-Realistic target: halve the dot product cost for ~12% per-iteration speedup.
+These are 81-element dot products with strided memory access (AgePrefST stride-2, TransmFtoM stride-8).
+
+### SIMD Implementation (`--simd`)
+
+Multi-architecture SIMD kernels in `SIMDKernels.h`:
+- **AVX2+FMA** (x86_64): `__m256d`, 4 doubles/cycle, `_mm256_fmadd_pd`
+- **NEON** (arm64): `float64x2_t`, 2 doubles/cycle, `vfmaq_f64`
+- **Scalar fallback**: portable loop
+
+Shadow arrays (`AgePrefST_M/F`, `AgePrefLT_M/F`, `AgePrefMSM_P`) convert stride-2 access
+into contiguous [81][84] layouts (padded for safe wide loads). Column vectors from Transm
+and ProbTransm arrays are extracted into contiguous local buffers at function entry.
+
+**Result**: ~2% per-iteration improvement on arm64. The compiler already auto-vectorizes
+well with `-O3 -march=native -ffast-math` (2281 NEON FMA instructions without manual SIMD).
+The dominant bottleneck remains `exp()` at 41% of runtime, which SIMD does not address.
 
 ## Cumulative Optimization Results (ResampleSize=100, 10-core M1 Pro)
 
@@ -37,8 +51,9 @@ Each row adds one optimization on top of the previous:
 | 1 | + LTO (`-flto`) | ~190 (est.) | 1.17x | 1.17x | 14% |
 | 2 | + ffast-math (`-ffast-math`) | 135 | 1.41x | 1.6x | 39% |
 | 3 | + fork parallelism (`--parallel=10`) | **26.5** | 5.1x | **8.4x** | **88%** |
+| 4 | + SIMD dot products (`--simd`) | ~26.0 (est.) | 1.02x | **8.5x** | **88%** |
 
-Per-iteration cost: **0.27s** (fully optimized) vs **2.2s** (baseline)
+Per-iteration cost: **0.26s** (fully optimized) vs **2.2s** (baseline)
 
 ## Scaling Measurements
 
@@ -59,11 +74,17 @@ Per-iteration cost: **0.27s** (fully optimized) vs **2.2s** (baseline)
 # Serial (default)
 ./thembisa
 
+# With SIMD dot products
+./thembisa --simd
+
 # Parallel -- auto-detect all logical cores on this machine
 ./thembisa --parallel
 
 # Parallel with explicit worker count
 ./thembisa --parallel=N
+
+# All optimizations
+./thembisa --parallel --simd
 ```
 
 Workers are clamped to ResampleSize (no point having more workers than iterations).
