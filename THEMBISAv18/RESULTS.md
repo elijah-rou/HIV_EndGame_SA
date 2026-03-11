@@ -26,6 +26,32 @@ Sampled at -O3 -flto -ffast-math to reflect the optimized baseline per-iteration
 UpdateProbAcqM + UpdateProbAcqF together account for **25.5%** of per-iteration runtime.
 These are 81-element dot products with strided memory access (AgePrefST stride-2, TransmFtoM stride-8).
 
+### Compiler Flags (`-flto -ffast-math`)
+
+- **LTO** (`-flto`): Link-time optimization enables cross-TU inlining and dead code
+  elimination. ~1.17x speedup over `-O3` alone.
+- **ffast-math** (`-ffast-math`): Allows the compiler to reorder/reassociate floating
+  point operations, auto-vectorize exp/pow, and assume no NaN/Inf. ~1.11x on top of
+  LTO. Combined: 1.30x over baseline.
+
+These are compile-time flags with no runtime toggle. The baseline for all runtime
+optimizations (SIMD, fast-exp, parallel) already includes LTO + ffast-math.
+
+### Fork-based Parallelism (`--parallel`)
+
+Each ResampleSize iteration is independent (Monte Carlo draws). Fork-based parallelism
+splits iterations across N child processes, each getting a copy-on-write clone of the
+full 1300+ global state. Children write results to per-worker temp directories, parent
+merges outputs after all children complete.
+
+- No shared memory, no locks, no data races
+- COW means only modified pages are duplicated (minimal memory overhead)
+- Workers are clamped to ResampleSize (no idle workers)
+- Supported on macOS and Linux via `fork()` + POSIX `sysconf` for core detection
+
+**Result**: 5.1x speedup with 10 workers at ResampleSize=100 (26.5s vs 135s serial).
+Parallel efficiency ~51%, limited by fork/merge overhead and COW page fault costs.
+
 ### SIMD Implementation (`--simd`)
 
 Multi-architecture SIMD kernels in `SIMDKernels.h`:
